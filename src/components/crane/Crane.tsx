@@ -3,6 +3,7 @@
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { Frame } from "@/components/crane/Frame";
 import { library } from "@/lib/library";
 import { demo, makeToolProvider } from "@/lib/tool-provider";
 
@@ -139,62 +140,54 @@ export function Crane() {
   };
 
   return (
-    <main className="stage">
-      <div className="phone">
-        <header className="phone__bar">
-          <span className="brand">Crane</span>
-          <span className="phone__event">Festival Lumen · Arena Dorsale</span>
-        </header>
-
-        <div className="feed">
-          {messages.map((m) =>
-            m.role === "user" ? (
-              m.hidden ? null : (
-                <p key={m.id} className="wish">
-                  {m.content}
-                </p>
-              )
-            ) : m.content ? (
-              <Renderer
-                key={m.id}
-                library={library}
-                response={m.content}
-                isStreaming={m.id === streamingId}
-                toolProvider={toolProvider}
-                queryLoader={null}
-                onAction={onAction}
-              />
-            ) : (
-              <section key={m.id} className="sheet sheet--blank" aria-label="Crane is answering">
-                <div className="sheet__fold" aria-hidden />
-                <div className="blank-line" />
-                <div className="blank-line blank-line--short" />
-              </section>
-            ),
-          )}
-          {error ? (
-            <div className="oops" role="alert">
-              <p>{error}</p>
-              <button type="button" onClick={retry}>
-                Try again
-              </button>
-            </div>
-          ) : null}
-          <div ref={endRef} />
-        </div>
-
-        <form className="composer" onSubmit={submit}>
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Tell Crane what you'd like…"
-            aria-label="Your wish"
-          />
-          <button type="submit" disabled={!draft.trim() || !!streamingId}>
-            Fold
-          </button>
-        </form>
+    <Frame>
+      <div className="feed">
+        {messages.map((m) =>
+          m.role === "user" ? (
+            m.hidden ? null : (
+              <p key={m.id} className="wish">
+                {m.content}
+              </p>
+            )
+          ) : m.content ? (
+            <Renderer
+              key={m.id}
+              library={library}
+              response={m.content}
+              isStreaming={m.id === streamingId}
+              toolProvider={toolProvider}
+              queryLoader={null}
+              onAction={onAction}
+            />
+          ) : (
+            <section key={m.id} className="sheet sheet--blank" aria-label="Crane is answering">
+              <div className="blank-line" />
+              <div className="blank-line blank-line--short" />
+            </section>
+          ),
+        )}
+        {error ? (
+          <div className="oops" role="alert">
+            <p>{error}</p>
+            <button type="button" onClick={retry}>
+              Try again
+            </button>
+          </div>
+        ) : null}
+        <div ref={endRef} />
       </div>
-    </main>
+
+      <form className="composer" onSubmit={submit}>
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Tell Crane what you'd like…"
+          aria-label="Your wish"
+        />
+        <button type="submit" disabled={!draft.trim() || !!streamingId}>
+          Fold
+        </button>
+      </form>
+    </Frame>
   );
 }

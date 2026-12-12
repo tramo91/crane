@@ -45,25 +45,33 @@ export function TicketStub({ event, n, ahead, eta, date }: TicketStubProps) {
           <span>{event}</span>
           {date ? <span className="stub__date">{date}</span> : null}
         </div>
-        <div className="stub__label">Your place in line</div>
+        <div className="stub__label">
+          <span>Your place in line</span>
+          <span className="stub__live">Live</span>
+        </div>
         <div className="stub__number" aria-live="polite">
           <span className="stub__no">No.</span>
           {fmt.format(shownN)}
         </div>
         <div className="stub__meta">
           {turn ? (
-            <strong>It&apos;s your turn</strong>
+            <strong className="stub__turn">It&apos;s your turn</strong>
           ) : (
             <>
-              <span>{fmt.format(shownAhead)} ahead of you</span>
-              <span className="stub__eta">~{Math.max(1, Number(eta) || 1)} min</span>
+              <span className="stub__cell">
+                <b>{fmt.format(shownAhead)}</b> ahead of you
+              </span>
+              <span className="stub__cell stub__eta">
+                <b>~{Math.max(1, Number(eta) || 1)} min</b> est. wait
+              </span>
             </>
           )}
         </div>
       </div>
       <div className="stub__perforation" aria-hidden />
       <div className="stub__tab" aria-hidden>
-        <span>queue</span>
+        <span className="stub__bars" />
+        <span className="stub__code">queue · admit one</span>
       </div>
     </div>
   );
