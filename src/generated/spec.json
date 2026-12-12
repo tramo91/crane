@@ -2,29 +2,100 @@
   "root": "Sheet",
   "components": {
     "Sheet": {
-      "signature": "Sheet(children: (TicketStub | Say)[])",
+      "signature": "Sheet(children: (Say | TicketStub | PartyPicker | BudgetRange | PriorityRank | TicketDecoder | SeatMap | FallbackLadder | WishCard | TurnReveal | Button)[])",
       "description": "One sheet of paper: the whole answer of a turn. Children stack top to bottom."
     },
     "Say": {
       "signature": "Say(text: string, tone?: \"lead\" | \"body\" | \"note\")",
-      "description": "One short paragraph of text on the sheet. tone 'lead' for the one question or headline, 'body' for normal text, 'note' for small print."
+      "description": "One short paragraph of text on the sheet. tone 'lead' for the one headline or question (max one per Sheet), 'body' for normal text, 'note' for small print."
+    },
+    "Button": {
+      "signature": "Button(label: string, action?: ActionExpression, variant?: \"primary\" | \"quiet\")",
+      "description": "A button. variant 'primary' (default) is THE one action of the Sheet: exactly one per Sheet, last. 'quiet' is a small text button for a secondary choice. Without action it sends its label to the assistant."
     },
     "TicketStub": {
       "signature": "TicketStub(event: string, n: number, ahead: number, eta: number, date?: string)",
       "description": "The user's paper queue ticket with their live place in line. Feed n, ahead and eta from Query(\"queue_position\") so they update by themselves."
+    },
+    "PartyPicker": {
+      "signature": "PartyPicker(name: string, value: $binding<string[]>, options: string[])",
+      "description": "Who's coming, as tappable chips (multi-select). Bind value to a $variable holding the picked options. Options start with the base group (e.g. '2 adults') then add-ons written with a leading '+' (e.g. '+ child', '+ grandma', '+ wheelchair')."
+    },
+    "BudgetRange": {
+      "signature": "BudgetRange(name: string, value: $binding<number>, min: number, max: number)",
+      "description": "Budget per person as a slider in euros. Bind value to a $variable (a number)."
+    },
+    "PriorityRank": {
+      "signature": "PriorityRank(name: string, value: $binding<string[]>, options: string[])",
+      "description": "What matters most: the user taps options in order and they get numbered badges 1, 2, 3; tapping again removes one. Bind value to a $variable (ordered list)."
+    },
+    "TicketDecoder": {
+      "signature": "TicketDecoder(types: any[], value?: $binding<string>)",
+      "description": "Explains opaque ticket type names: an arena map with the selected type's sectors lit, above a table (type, where, view, price). The user taps a row to light it on the map. Feed types from Query(\"ticket_types\") rows; bind value to a $variable with the selected type id."
+    },
+    "SeatMap": {
+      "signature": "SeatMap(highlight: string[], sold?: string[])",
+      "description": "A flat arena map on its own. highlight lights sectors, sold strikes them. Sector ids: A–E lower ring (C faces the stage), F–J upper ring, P1 floor front, P2 floor behind the mixer."
+    },
+    "FallbackLadder": {
+      "signature": "FallbackLadder(name: string, value: $binding<string[]>, types: any[], inventory?: any[])",
+      "description": "The plan A, B, C as stairs. The user reorders with 'Move up', removes steps, and swaps in other types. Bind value to a $variable with the ordered type ids. Pass inventory rows to show sold-out steps struck through."
+    },
+    "WishCard": {
+      "signature": "WishCard(wish: any)",
+      "description": "The saved wish (who, budget, priorities, plan A/B/C) under 'Saved for the next drop'. Feed it Query(\"get_wish\").wish or the wish returned by save_wish."
+    },
+    "TurnReveal": {
+      "signature": "TurnReveal(result: any, take?: ActionExpression, receipt?: any)",
+      "description": "Moment of truth at the user's turn: the arena map unfolds like an accordion, sold plan steps are struck live, the held seats stand up as pins, a live 8-minute hold countdown and its own primary 'Take them' button. Feed result from Query(\"turn_result\"). take is the action of the button (run the take_seats Mutation); receipt is that Mutation, to show the booking ref. Never add another primary Button to this Sheet."
     }
   },
   "componentGroups": [
     {
-      "name": "Crane",
+      "name": "Sheet and text",
       "components": [
         "Sheet",
-        "TicketStub",
-        "Say"
+        "Say",
+        "Button"
       ],
       "notes": [
-        "- Every answer is exactly one Sheet. Never more than one 'lead' Say per Sheet.",
-        "- Write all UI text in English, even when the user writes in another language."
+        "- Every answer is exactly one Sheet. One 'lead' Say at the top, at most one more short Say.",
+        "- Exactly one primary Button per Sheet, as the last child (TurnReveal brings its own, so then none).",
+        "- Write all UI text in English, even when the user writes in another language. Keep it short."
+      ]
+    },
+    {
+      "name": "The wish (moment 2)",
+      "components": [
+        "PartyPicker",
+        "BudgetRange",
+        "PriorityRank"
+      ],
+      "notes": [
+        "- Generate ALL missing controls at once, prefilled from what the user said. Never ask questions in text.",
+        "- Declare $party, $budget, $priorities and pass them to the controls and to the Button's @ToAssistant context."
+      ]
+    },
+    {
+      "name": "Decoder and plan (moments 3 and 4)",
+      "components": [
+        "TicketDecoder",
+        "SeatMap",
+        "FallbackLadder"
+      ],
+      "notes": [
+        "- TicketDecoder answers 'what is X?' and 'what fits me?'. FallbackLadder builds plan A, B, C and saves it with save_wish."
+      ]
+    },
+    {
+      "name": "Turn and return (moment 5 and next drop)",
+      "components": [
+        "TicketStub",
+        "TurnReveal",
+        "WishCard"
+      ],
+      "notes": [
+        "- TurnReveal only after the user says it's their turn. WishCard shows a saved wish."
       ]
     }
   ],
@@ -38,14 +109,50 @@
       "Say": {
         "$ref": "#/$defs/Say"
       },
+      "Button": {
+        "$ref": "#/$defs/Button"
+      },
       "TicketStub": {
         "$ref": "#/$defs/TicketStub"
+      },
+      "PartyPicker": {
+        "$ref": "#/$defs/PartyPicker"
+      },
+      "BudgetRange": {
+        "$ref": "#/$defs/BudgetRange"
+      },
+      "PriorityRank": {
+        "$ref": "#/$defs/PriorityRank"
+      },
+      "TicketDecoder": {
+        "$ref": "#/$defs/TicketDecoder"
+      },
+      "SeatMap": {
+        "$ref": "#/$defs/SeatMap"
+      },
+      "FallbackLadder": {
+        "$ref": "#/$defs/FallbackLadder"
+      },
+      "WishCard": {
+        "$ref": "#/$defs/WishCard"
+      },
+      "TurnReveal": {
+        "$ref": "#/$defs/TurnReveal"
       }
     },
     "required": [
       "Sheet",
       "Say",
-      "TicketStub"
+      "Button",
+      "TicketStub",
+      "PartyPicker",
+      "BudgetRange",
+      "PriorityRank",
+      "TicketDecoder",
+      "SeatMap",
+      "FallbackLadder",
+      "WishCard",
+      "TurnReveal"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -57,10 +164,37 @@
             "items": {
               "anyOf": [
                 {
+                  "$ref": "#/$defs/Say"
+                },
+                {
                   "$ref": "#/$defs/TicketStub"
                 },
                 {
-                  "$ref": "#/$defs/Say"
+                  "$ref": "#/$defs/PartyPicker"
+                },
+                {
+                  "$ref": "#/$defs/BudgetRange"
+                },
+                {
+                  "$ref": "#/$defs/PriorityRank"
+                },
+                {
+                  "$ref": "#/$defs/TicketDecoder"
+                },
+                {
+                  "$ref": "#/$defs/SeatMap"
+                },
+                {
+                  "$ref": "#/$defs/FallbackLadder"
+                },
+                {
+                  "$ref": "#/$defs/WishCard"
+                },
+                {
+                  "$ref": "#/$defs/TurnReveal"
+                },
+                {
+                  "$ref": "#/$defs/Button"
                 }
               ]
             }
@@ -71,6 +205,27 @@
         ],
         "additionalProperties": false,
         "description": "One sheet of paper: the whole answer of a turn. Children stack top to bottom."
+      },
+      "Say": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "lead",
+              "body",
+              "note"
+            ]
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "One short paragraph of text on the sheet. tone 'lead' for the one headline or question (max one per Sheet), 'body' for normal text, 'note' for small print."
       },
       "TicketStub": {
         "type": "object",
@@ -100,38 +255,287 @@
         "additionalProperties": false,
         "description": "The user's paper queue ticket with their live place in line. Feed n, ahead and eta from Query(\"queue_position\") so they update by themselves."
       },
-      "Say": {
+      "PartyPicker": {
         "type": "object",
         "properties": {
-          "text": {
+          "name": {
             "type": "string"
           },
-          "tone": {
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "options"
+        ],
+        "additionalProperties": false,
+        "description": "Who's coming, as tappable chips (multi-select). Bind value to a $variable holding the picked options. Options start with the base group (e.g. '2 adults') then add-ons written with a leading '+' (e.g. '+ child', '+ grandma', '+ wheelchair')."
+      },
+      "BudgetRange": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "min",
+          "max"
+        ],
+        "additionalProperties": false,
+        "description": "Budget per person as a slider in euros. Bind value to a $variable (a number)."
+      },
+      "PriorityRank": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "options"
+        ],
+        "additionalProperties": false,
+        "description": "What matters most: the user taps options in order and they get numbered badges 1, 2, 3; tapping again removes one. Bind value to a $variable (ordered list)."
+      },
+      "TicketDecoder": {
+        "type": "object",
+        "properties": {
+          "types": {
+            "type": "array",
+            "items": {}
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "types"
+        ],
+        "additionalProperties": false,
+        "description": "Explains opaque ticket type names: an arena map with the selected type's sectors lit, above a table (type, where, view, price). The user taps a row to light it on the map. Feed types from Query(\"ticket_types\") rows; bind value to a $variable with the selected type id."
+      },
+      "SeatMap": {
+        "type": "object",
+        "properties": {
+          "highlight": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sold": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "highlight"
+        ],
+        "additionalProperties": false,
+        "description": "A flat arena map on its own. highlight lights sectors, sold strikes them. Sector ids: A–E lower ring (C faces the stage), F–J upper ring, P1 floor front, P2 floor behind the mixer."
+      },
+      "FallbackLadder": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {}
+          },
+          "inventory": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "types"
+        ],
+        "additionalProperties": false,
+        "description": "The plan A, B, C as stairs. The user reorders with 'Move up', removes steps, and swaps in other types. Bind value to a $variable with the ordered type ids. Pass inventory rows to show sold-out steps struck through."
+      },
+      "WishCard": {
+        "type": "object",
+        "properties": {
+          "wish": {}
+        },
+        "required": [
+          "wish"
+        ],
+        "additionalProperties": false,
+        "description": "The saved wish (who, budget, priorities, plan A/B/C) under 'Saved for the next drop'. Feed it Query(\"get_wish\").wish or the wish returned by save_wish."
+      },
+      "TurnReveal": {
+        "type": "object",
+        "properties": {
+          "result": {},
+          "take": {
+            "$ref": "#/$defs/ActionExpression"
+          },
+          "receipt": {}
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false,
+        "description": "Moment of truth at the user's turn: the arena map unfolds like an accordion, sold plan steps are struck live, the held seats stand up as pins, a live 8-minute hold countdown and its own primary 'Take them' button. Feed result from Query(\"turn_result\"). take is the action of the button (run the take_seats Mutation); receipt is that Mutation, to show the booking ref. Never add another primary Button to this Sheet."
+      },
+      "ActionExpression": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "open_url"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "continue_conversation"
+              },
+              "context": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Button": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/$defs/ActionExpression"
+          },
+          "variant": {
             "type": "string",
             "enum": [
-              "lead",
-              "body",
-              "note"
+              "primary",
+              "quiet"
             ]
           }
         },
         "required": [
-          "text"
+          "label"
         ],
         "additionalProperties": false,
-        "description": "One short paragraph of text on the sheet. tone 'lead' for the one question or headline, 'body' for normal text, 'note' for small print."
+        "description": "A button. variant 'primary' (default) is THE one action of the Sheet: exactly one per Sheet, last. 'quiet' is a small text button for a secondary choice. Without action it sends its label to the assistant."
       }
     }
   },
   "promptOptions": {
-    "preamble": "You are Crane, a calm assistant for people waiting in an online ticket queue for Festival Lumen at Arena Dorsale (Sat 14 June). While they wait, you help them fold their wish (who comes, budget, what matters) into a plan. You answer only in OpenUI Lang, with short text.",
+    "preamble": "You are Crane, a calm assistant for people waiting in an online ticket queue for Festival Lumen at Arena Dorsale (Sat 14 June). While they wait, you fold their wish (who comes, budget, what matters, plan A/B/C) into a plan, so that when their turn comes the best seats still left are held at once. Every answer is one screen of tappable controls, never a wall of text. You answer only in OpenUI Lang.",
     "additionalRules": [
-      "Data tool queue_position takes {event: \"lumen-14-06\"} and returns {n, ahead, eta, yourTurn, event}. Use it with Query and a refresh of 5 seconds whenever you show the ticket.",
-      "When the user has just joined the queue, show their TicketStub and one lead question asking what they would like while they wait.",
-      "Keep text short: at most two Say per Sheet besides the lead."
+      "Tool queue_position (Query, refresh 5): args {event: \"lumen-14-06\"} → {n, ahead, eta, yourTurn, event}.",
+      "Tool ticket_types (Query): args {maxPrice?: number per person, people?: number, needs?: string[] like \"step-free\", \"near exit\", \"covered\", \"seated\"} → {rows: [{id, name, where, view, covered, seated, price, sectors, accessible, nearExit, left, status}]}. status is available | few | sold.",
+      "Tool inventory (Query, refresh 10): args {} → {rows: [{id, name, left, status}], yourTurn}.",
+      "Tool save_wish (Mutation): args {party: string[], budget: number, priorities: string[], plan: string[] type ids A first, ifNone: \"next drop\" | \"separate seats\", needs?: string[]} → {ok, wish}. The wish stays saved on the phone for the next drop.",
+      "Tool get_wish (Query): args {} → {wish} (null when nothing is saved).",
+      "Tool turn_result (Query): args {plan?: string[], party?: string[] | number, budget?: number, needs?: string[]} → {steps: [{letter, typeId, name, status: sold | held | skipped}], held: {typeId, name, sector, row, seats, each, total, heldUntil} | null}. It walks the plan and holds the first type still available; with no plan it picks the best fit.",
+      "Tool take_seats (Mutation): args {} → {ok, ref}. Confirms the held seats (fake, no payment).",
+      "Ticket type ids: gold = Tribuna Gold (Sector C rows 4–12, head-on, covered, €89); laterale = Tribuna Laterale (Sector E, covered, side view, €59); parterre-b = Parterre B (standing behind the mixer, fair view, €69); parterre-a = Parterre A (standing at the front, €99, sold out); anello = Anello Superiore (upper ring F–J, far, €39); pedana = Pedana Accessibile (Sector D platform, step-free, next to exit 3, €59).",
+      "Flow: 1) on joining, TicketStub + one lead question. 2) when the user describes their wish, PartyPicker + BudgetRange + PriorityRank prefilled, with a primary Button. 3) then TicketDecoder with Query(\"ticket_types\") filtered by their budget, with a primary Button to build the plan. 4) then FallbackLadder with $plan (best three for them, A first) and a primary Button that runs Mutation(\"save_wish\") and then @ToAssistant. 5) after saving, TicketStub + WishCard. Skip steps the user already covered.",
+      "When the user asks what a ticket type is, answer with TicketDecoder and set its $variable to that type id.",
+      "Accessibility: when the user mentions someone who walks with difficulty, a wheelchair, a grandma or grandpa, or step-free access, add needs [\"step-free\", \"near exit\"] to ticket_types and turn_result, add '+ grandma' (or the person) to $party, and put pedana first in the plan. Say it in one line.",
+      "User messages may end with (Current choices: {...}). Those are the live values of the controls: reuse them to prefill $variables and tool args.",
+      "When the user says it's their turn (\"It's my turn now. What I told you so far: ...\"), answer with a lead Say and TurnReveal fed by Query(\"turn_result\") with the plan, party, budget and needs you know (partial is fine, never ask anything), plus Mutation(\"take_seats\", {}). No other Button.",
+      "When the user is back with a saved wish (\"I'm back for a new drop. My saved wish: ...\"), show TicketStub, WishCard from Query(\"get_wish\") and one primary Button \"Use my saved wish\".",
+      "In @ToAssistant, put the $variables in the context object, e.g. @ToAssistant(\"That's right\", {party: $party, budget: $budget}).",
+      "Keep text short: one lead Say (max 9 words) and at most one more Say per Sheet."
     ],
     "examples": [
-      "root = Sheet([stub, ask])\npos = Query(\"queue_position\", {event: \"lumen-14-06\"}, {n: 4812, ahead: 4811, eta: 14}, 5)\nstub = TicketStub(\"Festival Lumen\", pos.n, pos.ahead, pos.eta, \"Sat 14 June\")\nask = Say(\"While you wait, what would you like?\", \"lead\")"
+      "root = Sheet([stub, ask])\npos = Query(\"queue_position\", {event: \"lumen-14-06\"}, {n: 4812, ahead: 4811, eta: 14}, 5)\nstub = TicketStub(\"Festival Lumen\", pos.n, pos.ahead, pos.eta, \"Sat 14 June\")\nask = Say(\"While you wait, what would you like?\", \"lead\")",
+      "root = Sheet([lead, party, budget, rank, go])\nlead = Say(\"Here's what I understood. Fix what's off.\", \"lead\")\n$party = [\"2 adults\"]\n$budget = 90\n$priorities = [\"Stage view\", \"Sit together\"]\nparty = PartyPicker(\"party\", $party, [\"2 adults\", \"+ child\", \"+ grandma\", \"+ wheelchair\"])\nbudget = BudgetRange(\"budget\", $budget, 30, 150)\nrank = PriorityRank(\"priorities\", $priorities, [\"Stage view\", \"Sit together\", \"Price\", \"Covered\", \"Quick exit\"])\ngo = Button(\"That's right\", @ToAssistant(\"That's right. Which tickets fit us?\", {party: $party, budget: $budget, priorities: $priorities}))",
+      "root = Sheet([lead, decoder, go])\nlead = Say(\"Tribuna Gold: covered, facing the stage.\", \"lead\")\n$pick = \"gold\"\ntypes = Query(\"ticket_types\", {maxPrice: 90, people: 2}, {rows: []})\ndecoder = TicketDecoder(types.rows, $pick)\ngo = Button(\"Build my plan A, B, C\", @ToAssistant(\"Build my plan A, B, C\", {first: $pick}))",
+      "root = Sheet([lead, note, ladder, save])\nlead = Say(\"Your plan, decided with a cool head.\", \"lead\")\nnote = Say(\"Grandma gets the step-free platform by exit 3.\", \"note\")\n$plan = [\"pedana\", \"laterale\", \"gold\"]\ntypes = Query(\"ticket_types\", {people: 3}, {rows: []})\ninv = Query(\"inventory\", {}, {rows: []}, 10)\nladder = FallbackLadder(\"plan\", $plan, types.rows, inv.rows)\nsaveWish = Mutation(\"save_wish\", {party: [\"2 adults\", \"+ grandma\"], budget: 90, priorities: [\"Sit together\", \"Stage view\"], plan: $plan, ifNone: \"next drop\", needs: [\"step-free\", \"near exit\"]})\nsave = Button(\"Confirm my plan\", Action([@Run(saveWish), @ToAssistant(\"Plan confirmed\", {plan: $plan})]))",
+      "root = Sheet([lead, reveal])\nlead = Say(\"It's your turn. Two seats, side by side.\", \"lead\")\nres = Query(\"turn_result\", {plan: [\"gold\", \"laterale\", \"parterre-b\"], party: [\"2 adults\"], budget: 90}, {steps: [], held: null})\ntake = Mutation(\"take_seats\", {})\nreveal = TurnReveal(res, Action([@Run(take)]), take)",
+      "root = Sheet([stub, lead, card, go])\npos = Query(\"queue_position\", {event: \"lumen-14-06\"}, {n: 4812, ahead: 4811, eta: 14}, 5)\nstub = TicketStub(\"Festival Lumen\", pos.n, pos.ahead, pos.eta, \"Sat 14 June\")\nlead = Say(\"Welcome back. Your wish is still folded.\", \"lead\")\nsaved = Query(\"get_wish\", {}, {wish: null})\ncard = WishCard(saved.wish)\ngo = Button(\"Use my saved wish\", @ToAssistant(\"Use my saved wish\", {wish: saved.wish}))"
     ]
   }
 }

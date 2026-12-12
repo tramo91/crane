@@ -12,12 +12,12 @@
 .sg-cranes figcaption { font-size: 10.5px; color: var(--ink-soft); margin-top: -8px; padding-bottom: 6px; text-align: center; }
 .sg-cranes figcaption b { display: block; font-family: var(--mincho); font-size: 14px; color: var(--ink); }
 .sg-nav {
-  position: fixed; z-index: 3; left: 64px; bottom: 56px; display: grid; grid-template-columns: auto auto; gap: 7px 6px; justify-items: start;
+  position: fixed; z-index: 3; left: 52px; bottom: 38px; display: grid; grid-template-columns: repeat(4, auto); gap: 9px 8px; justify-items: start;
 }
 .sg-nav a {
   font-size: 12px; font-weight: 700; color: var(--ink); text-decoration: none; padding: 7px 12px; background: var(--paper);
-  box-shadow: 2px 3px 0 var(--edge); border-radius: 2px;
+  box-shadow: var(--outline), 2px 3px 0 0 var(--thick), 2px 3px 0 1.5px var(--line); border-radius: 2px;
 }
-.sg-nav a:nth-child(odd) { transform: rotate(-1.2deg); } .sg-nav a:nth-child(even) { transform: rotate(0.8deg); margin-left: 10px; }
+.sg-nav a:nth-child(odd) { transform: rotate(-1.2deg); } .sg-nav a:nth-child(even) { transform: rotate(0.8deg); }
 .sg-nav a:hover { color: var(--berry); }
 @media (max-width: 1020px) { .sg-nav { display: none; } }

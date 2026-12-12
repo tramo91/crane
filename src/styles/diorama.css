@@ -1,89 +1,76 @@
-/* The shadow box: scene layers, the phone, the feed. */
+/* The papercraft set: the cutting mat, the isometric model, the phone, the feed. */
 
 .stage {
   position: relative; height: 100%; min-height: 100dvh;
   display: grid; place-items: center; padding: 28px;
-  --px: 0; --py: 0;
 }
 
-.diorama__scene {
-  position: fixed; inset: 0; overflow: hidden; pointer-events: none;
-  perspective: 1500px; perspective-origin: 50% 80%;
-  background:
-    radial-gradient(90% 70% at 18% 58%, #fff3e6 0, transparent 60%),
-    linear-gradient(180deg, #fff1ea 0%, #ffe3e3 48%, #fccbd5 100%);
+/* ---- The cutting mat ---- */
+.diorama__scene { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #f3abbb; }
+.diorama__mat {
+  position: absolute; inset: 12px 12px 17px; border-radius: 22px 26px 24px 20px;
+  background-color: #fcdadd;
+  /* dots every 28px, a faint rule every fifth dot */
+  background-image:
+    radial-gradient(circle, #e58fa6 1.25px, transparent 1.7px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.8) 1.5px, transparent 1.5px),
+    linear-gradient(0deg, rgba(255, 255, 255, 0.8) 1.5px, transparent 1.5px);
+  background-size: 28px 28px, 140px 140px, 140px 140px;
+  background-position: 0 0, 13px 0, 0 13px;
+  box-shadow: 0 0 0 2px var(--line), 0 5px 0 0 #ee9db1, 0 5px 0 2px var(--line);
 }
-.diorama__layer {
-  position: absolute; inset: -2.5%;
-  transform: translate3d(calc(var(--px) * var(--depth) * -1px), calc(var(--py) * var(--depth) * -0.45px), 0);
-  will-change: transform;
-}
-.diorama__art { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  /* a lit paper edge on top, a soft cast shadow behind: what makes cut paper read as cut paper */
-  filter: drop-shadow(0 -2px 0 rgba(255, 255, 255, 0.75)) drop-shadow(9px 12px 12px rgba(176, 70, 104, 0.28));
-}
-.diorama__art--flat { filter: none; }
-.diorama__layer--clouds .diorama__art { filter: drop-shadow(5px 7px 0 rgba(214, 110, 140, 0.2)) drop-shadow(12px 18px 16px rgba(176, 70, 104, 0.18)); }
+.diorama__art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.diorama__band { display: none; }
 
-/* Each layer stands up from the floor, like opening a pop-up book. */
-.diorama__pop { position: absolute; inset: 0; transform-origin: 50% 100%; animation: pop-up 900ms var(--fold-ease) both; }
-@keyframes pop-up {
-  from { transform: rotateX(78deg); opacity: 0; }
-  30% { opacity: 1; }
-  to { transform: none; }
-}
-.diorama__drift { animation: drift 46s ease-in-out infinite alternate; }
-.diorama__drift--slow { animation-duration: 70s; animation-direction: alternate-reverse; }
-@keyframes drift { from { transform: translateX(-26px); } to { transform: translateX(34px); } }
+/* idle motion: small, slow, paper in a draught */
+.dio-pop { animation: dio-pop 620ms var(--fold-ease) both; }
+@keyframes dio-pop { from { opacity: 0; transform: translateY(-26px); } 60% { opacity: 1; } }
+.dio-sway { transform-box: fill-box; transform-origin: 50% 0; animation: dio-sway 5.5s ease-in-out infinite alternate; }
+@keyframes dio-sway { from { transform: rotate(-1.4deg); } to { transform: rotate(1.4deg); } }
+.dio-swing { animation: dio-swing 4.6s ease-in-out infinite alternate; }
+@keyframes dio-swing { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+.dio-flag { transform-box: fill-box; transform-origin: 0 0; animation: dio-flag 3.8s ease-in-out infinite alternate; }
+@keyframes dio-flag { from { transform: skewY(-3deg); } to { transform: skewY(3.5deg); } }
+.dio-glow { animation: dio-glow 3.2s ease-in-out infinite alternate; }
+@keyframes dio-glow { from { opacity: 0.35; } to { opacity: 1; } }
+.dio-bob { animation: dio-bob 2.8s ease-in-out infinite alternate; }
+@keyframes dio-bob { from { transform: translateY(0); } to { transform: translateY(-1.6px); } }
+.dio-hover { animation: dio-hover 4.4s ease-in-out infinite alternate; }
+@keyframes dio-hover { from { transform: translateY(3px); } to { transform: translateY(-6px); } }
 
-.diorama__hang {
-  position: absolute; top: 0; width: 1px; transform-origin: 50% 0;
-  background: linear-gradient(#e8a3b5, #f3bcc9);
-  animation: sway 6.5s ease-in-out infinite alternate;
-}
-.diorama__hang .origami-crane { position: absolute; top: 100%; left: 50%; transform: translate(-50%, -34%); filter: drop-shadow(6px 9px 6px rgba(176, 70, 104, 0.25)); }
-.diorama__hang .origami-crane__shadow { display: none; }
-@keyframes sway { from { transform: rotate(-3.2deg); } to { transform: rotate(3.2deg); } }
-
-.diorama__frame { position: absolute; inset: 0; width: 100%; height: 100%; }
-.diorama__frame--inner { fill: #fcd5db; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(10px 14px 14px rgba(160, 60, 95, 0.32)); }
-.diorama__frame--outer { fill: #f4a8ba; filter: drop-shadow(0 0 1.5px #ffe6ea) drop-shadow(8px 10px 10px rgba(140, 50, 85, 0.36)); }
-.diorama__grain { position: absolute; inset: 0; background: var(--grain); opacity: 0.22; mix-blend-mode: multiply; }
-
-/* The wish crane, to the right of the phone. */
+/* ---- The wish crane, on its stack of sheets, left of the phone ---- */
 .diorama__perch {
-  position: fixed; z-index: 1; left: calc(75% - 16px); top: 50%; transform: translate(-50%, -42%);
-  display: grid; justify-items: center; gap: 14px; pointer-events: none;
+  position: fixed; z-index: 1; left: calc(25% + 16px); top: 50%; transform: translate(-50%, -17%);
+  display: grid; justify-items: center; gap: 0; pointer-events: none;
   animation: perch-in 700ms 500ms ease-out both;
 }
 @keyframes perch-in { from { opacity: 0; } }
-/* a paper moon behind it, so the crane always reads */
-.diorama__moon {
-  position: absolute; left: 50%; top: 115px; width: 256px; height: 256px; margin: -128px 0 0 -128px; border-radius: 50%;
-  background: linear-gradient(150deg, #fffaf4 0 50%, #fff1e8 50%);
-  box-shadow: inset 0 2px 0 #fff, 5px 7px 0 rgba(214, 110, 140, 0.3), 16px 22px 26px -6px rgba(160, 60, 95, 0.35);
-}
+.diorama__stack { position: absolute; left: 50%; top: 148px; width: 290px; height: 168px; margin-left: -143px; overflow: visible; }
 .diorama__perch .origami-crane { position: relative; }
 .origami-crane { display: block; overflow: visible; }
-.origami-crane__paper { animation: float 5.2s ease-in-out infinite alternate; filter: drop-shadow(0 0 0.6px rgba(190, 80, 115, 0.55)); }
-.origami-crane__shadow { fill: rgba(176, 70, 104, 0.2); transform-box: fill-box; transform-origin: center; animation: float-shadow 5.2s ease-in-out infinite alternate; }
+.origami-crane__paper { animation: float 5.2s ease-in-out infinite alternate; }
+.origami-crane__paper polygon { vector-effect: non-scaling-stroke; }
+.origami-crane__shadow { fill: #eba3b6; transform-box: fill-box; transform-origin: center; animation: float-shadow 5.2s ease-in-out infinite alternate; }
 .origami-crane--still .origami-crane__paper { animation: none; }
+.origami-crane--still .origami-crane__shadow { display: none; }
 @keyframes float { from { transform: translateY(3px); } to { transform: translateY(-5px); } }
-@keyframes float-shadow { from { transform: scale(1); opacity: 1; } to { transform: scale(0.86); opacity: 0.7; } }
+@keyframes float-shadow { from { transform: scale(1); } to { transform: scale(0.86); } }
 
+/* the place card in front of the stack */
 .diorama__tag {
+  position: relative; margin-top: 70px; margin-left: 150px;
   display: grid; justify-items: center; gap: 8px; padding: 10px 18px 12px;
   background: var(--paper); color: var(--ink);
-  box-shadow: 3px 4px 0 var(--edge), 10px 14px 18px -8px var(--cast);
+  box-shadow: 0 0 0 2px var(--line), 4px 5px 0 0 var(--thick), 4px 5px 0 2px var(--line);
+  border-radius: 2px 3px 2px 3px;
   transform: rotate(-2deg);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%, 0 calc(100% - 12px));
 }
 .diorama__tag-title { font-family: var(--mincho); font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
 
 .pips { display: inline-flex; gap: 7px; align-items: center; }
 .pip {
   width: 9px; height: 9px; transform: rotate(45deg); background: var(--blush-200);
-  box-shadow: inset 0 0 0 1.5px var(--pink-400);
+  box-shadow: inset 0 0 0 1.5px var(--line);
   transition: background var(--fold-ms), box-shadow var(--fold-ms), transform var(--fold-ms) cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 .pip[data-on] { background: linear-gradient(135deg, var(--berry-light) 50%, var(--berry) 50%); box-shadow: none; transform: rotate(45deg) scale(1.18); }
@@ -91,16 +78,15 @@
 /* ---- Phone ---- */
 .phone {
   position: relative; z-index: 2;
-  width: 390px; height: min(844px, calc(100dvh - 56px));
+  width: 390px; height: min(844px, calc(100dvh - 76px));
   display: flex; flex-direction: column;
   background: var(--screen);
   border: 10px solid #fffaf7; border-radius: 46px;
-  /* a stack of card: three sheets of thickness, then the cast shadow */
+  /* a card model of a phone: ink outline, an edge of thickness, a hard shadow on the mat */
   box-shadow:
-    0 0 0 1px #f3cfd6,
-    3px 4px 0 0 #f7c3cd, 3px 4px 0 1px #eeb0be,
-    7px 9px 0 0 #f2a9b9, 7px 9px 0 1px #e697aa,
-    34px 46px 50px -18px rgba(150, 50, 85, 0.5);
+    0 0 0 2px var(--line),
+    7px 9px 0 0 #f4aebd, 7px 9px 0 2px var(--line),
+    16px 19px 0 0 #eba3b6;
   overflow: hidden;
   animation: phone-in 800ms 250ms var(--fold-ease) both;
 }
@@ -112,7 +98,7 @@
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px;
   padding: 18px 22px 12px;
   background: var(--screen);
-  box-shadow: 0 2px 0 rgba(214, 110, 140, 0.16), 0 10px 12px -8px rgba(176, 70, 104, 0.22);
+  border-bottom: 1.5px solid var(--line);
 }
 .brand { font-family: var(--mincho); font-weight: 800; font-size: 25px; letter-spacing: 0.01em; line-height: 1; color: var(--ink); }
 .brand::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 5px; transform: translateY(-2px) rotate(45deg); background: linear-gradient(135deg, var(--berry-light) 50%, var(--berry) 50%); }
@@ -129,36 +115,40 @@
 .feed::-webkit-scrollbar { display: none; }
 .feed > * { flex: none; }
 
+/* the perch is sized in px, the model scales with the window: keep them in step */
+@media (min-width: 1800px) and (min-height: 1000px) { .diorama__perch { transform: translate(-50%, -17%) scale(1.2); } }
+@media (max-width: 1320px), (max-height: 800px) { .diorama__perch { transform: translate(-50%, -17%) scale(0.78); transform-origin: 50% 30%; } }
+
 /* ---- Between phone and desktop ---- */
 @media (max-width: 1020px) {
-  .diorama__perch { left: auto; right: 5%; top: auto; bottom: 7%; transform: none; }
+  .diorama__perch { left: auto; right: 4%; top: auto; bottom: 9%; transform: none; }
   .diorama__perch .origami-crane { width: 130px; height: 130px; }
   .diorama__tag { display: none; }
-  .diorama__moon { top: 65px; width: 150px; height: 150px; margin: -75px 0 0 -75px; }
+  .diorama__stack { top: 84px; width: 164px; height: 95px; margin-left: -81px; }
 }
 @media (max-width: 760px) { .diorama__perch { display: none; } }
 
-/* ---- On a phone: the UI is the whole screen, the diorama is a band on top ---- */
+/* ---- On a phone: the UI is the whole screen, the model is a band on top ---- */
 @media (max-width: 480px) {
   .stage { padding: 0; display: block; }
-  .diorama__scene { position: absolute; height: 148px; inset: 0 0 auto; }
-  .diorama__layer { inset: -30px -6% -74px; }
-  .diorama__frame, .diorama__layer--hang, .diorama__layer--clouds { display: none; }
-  .diorama__perch { display: grid; position: absolute; z-index: 4; right: 6px; top: 6px; bottom: auto; left: auto; transform: none; }
-  .diorama__perch .origami-crane { width: 104px; height: 104px; }
-  .diorama__moon { top: 52px; width: 100px; height: 100px; margin: -50px 0 0 -50px; box-shadow: inset 0 2px 0 #fff, 3px 4px 0 rgba(214, 110, 140, 0.3); }
+  .diorama__scene { position: absolute; height: 230px; inset: 0 0 auto; }
+  .diorama__mat { inset: 0; border-radius: 0; box-shadow: none; }
+  .diorama__art { display: none; }
+  .diorama__band { display: block; position: absolute; right: 0; top: 0; width: 100%; height: 230px; overflow: visible; }
+  .diorama__perch { display: grid; position: absolute; z-index: 4; left: 98px; top: 80px; right: auto; bottom: auto; transform: none; }
+  .diorama__perch .origami-crane { width: 92px; height: 92px; }
+  .diorama__stack { display: none; }
   .phone {
     width: 100%; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; background: transparent; animation: none;
   }
   .phone::after { display: none; }
-  .phone__bar { height: 124px; align-content: start; padding: 20px 20px 0; grid-template-columns: 1fr; background: none; box-shadow: none; }
+  .phone__bar { height: 176px; align-content: start; padding: 20px 20px 0; background: none; border-bottom: 0; grid-template-columns: auto 1fr; column-gap: 14px; }
   .brand { font-size: 30px; }
-  .phone__bar { grid-template-columns: auto 1fr; column-gap: 14px; }
   .phone__bar .pips { grid-column: 2; grid-row: 1; justify-self: start; }
-  .phone__event { grid-column: 1 / -1; }
+  .phone__event { grid-column: 1 / -1; max-width: 120px; line-height: 1.35; }
   .feed {
-    background: var(--screen); border-radius: 26px 26px 0 0; padding-top: 22px;
-    box-shadow: 0 -3px 0 #fff, 0 -7px 0 rgba(214, 110, 140, 0.35), 0 -18px 26px -8px rgba(160, 60, 95, 0.35);
+    background: var(--screen); border-radius: 22px 22px 0 0; padding-top: 22px;
+    box-shadow: 0 -2px 0 var(--line), 0 -7px 0 #f4aebd, 0 -9px 0 var(--line);
     position: relative; z-index: 3;
   }
   .composer { position: relative; z-index: 3; }

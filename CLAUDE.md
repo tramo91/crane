@@ -13,15 +13,20 @@ Questo file è il brief del progetto (sotto, "Brief originale") più le regole t
 
 ## Come funziona (stato attuale)
 
-- Creato con `npx @openuidev/cli@0.6.4 create --name crane --backend-framework vercel-ai-sdk` (template OpenUI Cloud), poi la chat standard è stata sostituita da una cornice telefono custom.
+- Creato con `npx @openuidev/cli@0.6.4 create --name crane --backend-framework vercel-ai-sdk` (template OpenUI Cloud), poi la chat standard è stata sostituita da una cornice telefono custom (`src/components/crane/Crane.tsx`).
 - Modello: OpenUI Cloud Gateway (`https://api.thesys.dev/v1`), piano Free. Modello di default `google/gemini-4-hydrogen-free`, cambiabile con `CRANE_MODEL`.
-- `src/lib/library.tsx`: libreria (`createLibrary`), root `Sheet`. `npm run generate` scrive `src/generated/spec.json` (parte da sola prima di `npm run dev`). Rilancia `npm run generate` dopo ogni modifica alla libreria o a `promptOptions`.
-- `src/app/api/chat/route.ts`: `generateSystemPrompt({ cloud: true, library, promptOptions })` + `streamText`, risponde in testo semplice (OpenUI Lang) in streaming.
-- In modalità cloud il prompt accetta solo `preamble`, `additionalRules`, `examples`: i tool per `Query`/`Mutation` vanno descritti in `additionalRules`.
-- `src/lib/sim.ts`: coda finta con orologio accelerato (`CRANE_QUEUE_SPEED`, posti al secondo). `src/app/api/tools/[name]/route.ts` espone i tool; `src/lib/tool-provider.ts` li passa al `Renderer` come `toolProvider` aggiungendo il `sessionId`.
-- Sintassi verificata dalla documentazione: `Query("tool", {args}, {default}, secondiRefresh)`; `Mutation("tool", {args})` parte solo con `@Run(...)`; `@ToAssistant("...")` arriva a `onAction` come `continue_conversation`.
-- Comandi demo nascosti: `Shift+Alt+S` porta vicino al turno, `Shift+Alt+R` azzera la coda.
-- `/preview` (solo in sviluppo) disegna gli esempi di `promptOptions` senza chiamare il modello.
+- `src/lib/library.tsx`: libreria (`createLibrary`), root `Sheet`, 12 componenti: `Sheet`, `Say`, `Button` più i 9 di Crane (`TicketStub`, `PartyPicker`, `BudgetRange`, `PriorityRank`, `TicketDecoder`, `SeatMap`, `FallbackLadder`, `WishCard`, `TurnReveal`). Le viste stanno in `src/components/crane/Moments.tsx` (+ `ArenaMap.tsx`, `TicketStub.tsx`) e usano le classi documentate in cima a `globals.css`.
+- `npm run generate` scrive `src/generated/spec.json` (parte da sola prima di `npm run dev`). Rilancialo dopo ogni modifica alla libreria o a `promptOptions`. `npm run check:examples` controlla che ogni esempio si analizzi senza errori.
+- Attenzione: `reactive(schema)` va applicato per ultimo. `reactive(z.string()).describe(...)` perde il segno reattivo (il `$variable` non si aggiorna più); si scrive `reactive(z.string().describe(...))`.
+- In modalità cloud il prompt accetta solo `preamble`, `additionalRules`, `examples`: i tool e il flusso dei cinque momenti sono descritti in `additionalRules`, con un esempio per momento in `examples`.
+- Dati: `src/lib/catalog.ts` (evento, sei tipologie, geometria dell'arena, conteggio persone da "2 adults" + "+ child") e `src/lib/sim.ts` (coda con orologio accelerato `CRANE_QUEUE_SPEED`, disponibilità, desiderio salvato, posti tenuti 8 minuti). Tool in `src/app/api/tools/[name]/route.ts`: `queue_position`, `ticket_types`, `inventory`, `save_wish`, `get_wish`, `turn_result`, `take_seats` (più `demo_skip`, `demo_reset`). La Tribuna Gold si esaurisce quando arriva il turno (scritto apposta per la scena A barrato, B acceso).
+- `src/lib/tool-provider.ts` passa i tool al `Renderer` aggiungendo il `sessionId`; `save_wish` salva anche in `localStorage`, `get_wish` lo rilegge: il desiderio resta per il prossimo drop.
+- `Crane.tsx`: controlla la coda ogni 3 s. Al turno fa partire il cronometro (`src/lib/turn-clock.ts`), se l'utente stava scrivendo o arrivava una risposta mostra il foglio rosso `.interrupt`, e manda al modello un messaggio nascosto "It's my turn now. What I told you so far: {…}" con i valori dei controlli (raccolti con `onStateUpdate`/`onParseResult` di ogni foglio). Il modello risponde con `TurnReveal`, che mostra "From your turn to your seats: N s".
+- Ogni `@ToAssistant` arriva a `onAction` con il contesto e lo stato dei `$variable`: il testo visibile resta corto, il modello riceve anche "(Current choices: {…})".
+- Al ritorno con un desiderio salvato il primo messaggio nascosto è "I'm back for a new drop. My saved wish: {…}" e il modello mostra biglietto + `WishCard`.
+- Sintassi verificata: `Query("tool", {args}, {default}, secondiRefresh)`; `Mutation("tool", {args})` parte solo con `@Run(...)`; `@ToAssistant("...", {contesto})` arriva a `onAction` come `continue_conversation` con `params.context`.
+- Comandi demo nascosti: `Shift+Alt+S` porta a 40 posti dal turno (circa 2 s), `Shift+Alt+R` azzera la coda e i posti tenuti (il desiderio salvato resta).
+- `/preview` (solo in sviluppo) disegna tutti gli esempi di `promptOptions` con il Renderer e i tool veri, senza chiamare il modello, e registra le azioni in fondo alla pagina.
 
 ---
 

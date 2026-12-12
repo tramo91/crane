@@ -116,6 +116,9 @@ const TONES: Record<CraneTone, readonly [Rgb, Rgb, Rgb]> = {
   rose: [[168, 40, 82], [226, 96, 130], [255, 190, 203]],
 };
 
+/** Outline ink per paper. */
+const INK: Record<CraneTone, string> = { paper: "#8a3b5c", rose: "#7a1f43" };
+
 /** The one light of the whole diorama: top left, a little towards the viewer. */
 const LIGHT: V3 = (() => {
   const l = [-0.45, 0.62, 0.64];
@@ -208,10 +211,7 @@ export function OrigamiCrane({ stage, size = 120, tone = "paper", still = false,
       for (let i = 0; i < polys.length; i++) {
         const f = facets[i];
         polys[i].setAttribute("points", f ? f.points : "");
-        if (f) {
-          polys[i].setAttribute("fill", f.fill);
-          polys[i].setAttribute("stroke", f.fill);
-        }
+        if (f) polys[i].setAttribute("fill", f.fill);
       }
     };
 
@@ -262,11 +262,12 @@ export function OrigamiCrane({ stage, size = 120, tone = "paper", still = false,
       aria-label={stage === 5 ? "A finished paper crane" : `Paper crane, fold ${stage} of 5`}
       data-stage={stage}
     >
-      <ellipse className="origami-crane__shadow" cx="6" cy="88" rx="46" ry="6" />
-      <g className="origami-crane__paper" strokeWidth="0.7" strokeLinejoin="round">
+      <polygon className="origami-crane__shadow" points="-36,88 -8,82 34,83 54,88 22,94 -18,93" />
+      {/* every facet is outlined in the ink of the set, like the rest of the papercraft */}
+      <g className="origami-crane__paper" stroke={INK[tone]} strokeWidth="1.6" strokeLinejoin="round">
         {FACES.map((_, i) => {
           const f = first[i];
-          return <polygon key={i} points={f ? f.points : ""} fill={f?.fill} stroke={f?.fill} suppressHydrationWarning />;
+          return <polygon key={i} points={f ? f.points : ""} fill={f?.fill} suppressHydrationWarning />;
         })}
       </g>
     </svg>

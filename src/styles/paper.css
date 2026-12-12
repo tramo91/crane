@@ -7,7 +7,8 @@
   padding: 22px 18px 20px;
   display: flex; flex-direction: column; gap: 16px;
   border-radius: 3px;
-  box-shadow: inset 0 1px 0 #fff, var(--shadow-sheet);
+  /* cut paper: an ink outline and the sheet below showing as an edge of thickness */
+  box-shadow: var(--shadow-sheet);
   transform-origin: 50% 0;
   animation: sheet-in var(--fold-ms) var(--fold-ease) both;
 }
@@ -16,17 +17,17 @@
   from { opacity: 0; transform: translateY(-6px) rotateX(-68deg); }
   45% { opacity: 1; }
 }
-/* The dog-ear: hides the corner (and its shadow) with the screen colour, then lays the flap on top. */
+/* The dog-ear: the corner is cut away with the screen colour (outline and edge included), the cut gets its ink line, then the flap lies on top. */
 .sheet__fold {
-  position: absolute; top: -1px; right: -7px; width: 33px; height: 33px; pointer-events: none;
-  background: var(--screen);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 26px 27px);
+  position: absolute; top: -2px; right: -6px; width: 34px; height: 34px; pointer-events: none; z-index: 1;
+  background: linear-gradient(to top right, transparent 50%, var(--line) 50% calc(50% + 1.6px), var(--screen) calc(50% + 1.6px));
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 .sheet__fold::after { content: none; }
 .sheet::before {
   content: ""; position: absolute; top: 0; right: 0; width: 26px; height: 26px; z-index: 1; pointer-events: none;
-  background: linear-gradient(225deg, transparent 50%, #f3d0d3 50%, #fbe6e4 62%, #fff6f3 100%);
-  box-shadow: -2px 2px 0 -0.5px rgba(214, 110, 140, 0.22);
+  background: linear-gradient(to top right, #f6d3d7 0 50%, transparent 50%);
+  border-left: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line);
 }
 
 /* ---- Text ---- */
@@ -51,12 +52,8 @@
   background: var(--pink-300); color: var(--ink);
   padding: 11px 16px 12px 14px; font-size: 14px; line-height: 1.45;
   border-radius: 3px; transform: rotate(0.7deg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 3px 4px 0 rgba(214, 110, 140, 0.45);
+  box-shadow: var(--outline), 3px 4px 0 0 var(--pink-400), 3px 4px 0 1.5px var(--line);
   animation: wish-in 420ms var(--fold-ease) both;
-}
-.wish::after {
-  content: ""; position: absolute; right: -4px; bottom: -5px; width: 20px; height: 20px;
-  background: linear-gradient(315deg, var(--screen) 50%, var(--pink-400) 50%, #fcd3da);
 }
 @keyframes wish-in { from { opacity: 0; transform: translate(18px, 8px) rotate(3deg); } }
 
@@ -97,31 +94,34 @@
 .composer {
   flex: none; display: flex; gap: 10px; padding: 12px 14px 16px;
   background: #fffaf7;
-  box-shadow: 0 -3px 0 rgba(214, 110, 140, 0.28), 0 -14px 18px -10px rgba(176, 70, 104, 0.25);
+  border-top: 1.5px solid var(--line);
   position: relative; z-index: 4;
 }
 .composer input {
   flex: 1; min-width: 0; border: 0; outline: none;
   background: var(--blush-100); padding: 13px 16px; font-size: 15px; border-radius: 14px;
   /* a window cut into the paper */
-  box-shadow: inset 2px 3px 0 rgba(214, 110, 140, 0.3);
+  box-shadow: inset 0 0 0 1.5px var(--line), inset 3px 4px 0 var(--pink-300);
 }
 .composer input::placeholder { color: var(--ink-faint); }
-.composer input:focus-visible { box-shadow: inset 2px 3px 0 rgba(214, 110, 140, 0.3), 0 0 0 2.5px var(--lilac-deep); }
+.composer input:focus-visible { box-shadow: inset 0 0 0 1.5px var(--line), inset 3px 4px 0 var(--pink-300), 0 0 0 2.5px var(--lilac-deep); }
 .composer button {
-  border: 0; padding: 0 20px; border-radius: 14px; color: #fff;
-  font-family: var(--mincho); font-weight: 700; font-size: 16px;
-  background: linear-gradient(162deg, var(--berry-light) 0 52%, var(--berry) 52%);
-  box-shadow: 0 4px 0 var(--berry-deep);
+  /* not berry: the one berry button of a turn is its .btn-primary */
+  border: 0; padding: 0 20px; border-radius: 14px; color: #4a1228;
+  font-family: var(--mincho); font-weight: 800; font-size: 16px;
+  background: linear-gradient(162deg, #f9b6c4 0 52%, #f5a3b4 52%);
+  box-shadow: var(--outline), 0 4px 0 0 var(--rose-600), 0 4px 0 1.5px var(--line);
   transition: transform 120ms, box-shadow 120ms, filter 200ms;
 }
-.composer button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--berry-deep); }
+.composer button:active:not(:disabled) { transform: translateY(3px); box-shadow: var(--outline), 0 1px 0 0 var(--rose-600), 0 1px 0 1.5px var(--line); }
 .composer button:disabled { filter: saturate(0.35) opacity(0.55); cursor: default; }
 
 /* ---- Moment 1: the queue ticket ---- */
 .stub {
   position: relative; margin: 6px 2px 4px; transform: rotate(-0.9deg);
-  filter: drop-shadow(3px 4px 0 var(--edge)) drop-shadow(9px 13px 9px rgba(176, 70, 104, 0.22));
+  /* die-cut: the ink line follows the torn edge and the notches, then the edge of thickness */
+  filter: drop-shadow(1.2px 0 0 var(--line)) drop-shadow(-1.2px 0 0 var(--line)) drop-shadow(0 1.2px 0 var(--line)) drop-shadow(0 -1.2px 0 var(--line))
+    drop-shadow(3px 4px 0 var(--thick)) drop-shadow(1px 1.2px 0 var(--line));
   transform-origin: 12% 0;
   animation: tear 760ms cubic-bezier(0.3, 0.9, 0.3, 1) both;
 }
@@ -153,7 +153,7 @@
 }
 .stub__sheet {
   display: grid; grid-template-columns: minmax(0, 1fr) 64px;
-  background: linear-gradient(180deg, #fff1e6, #ffe6d8);
+  background: #fff1e6;
   /* torn top edge */
   -webkit-mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 0 0 / 12px 7px repeat-x, linear-gradient(#000 0 0) 0 6.5px / 100% calc(100% - 6px) no-repeat;
   mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 0 0 / 12px 7px repeat-x, linear-gradient(#000 0 0) 0 6.5px / 100% calc(100% - 6px) no-repeat;
@@ -175,7 +175,7 @@
 .stub__eta { font-family: var(--mincho); font-weight: 700; font-size: 15px; color: var(--berry); white-space: nowrap; }
 /* how much of the line is already behind you: a pleated strip */
 .stub__track {
-  height: 8px; margin-top: 9px; border-radius: 2px; --done: 0%;
+  height: 9px; margin-top: 9px; border-radius: 2px; --done: 0%; box-shadow: var(--outline);
   background:
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 8px),
     linear-gradient(90deg, var(--berry) 0 var(--done), var(--blush-200) var(--done));
@@ -184,13 +184,14 @@
 .stub__tab {
   position: relative; display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 8px; padding: 20px 0 12px;
   color: #fff;
-  background: linear-gradient(200deg, var(--rose-500) 0 46%, var(--rose-600) 46%);
+  /* a band of waves; the words sit on their own plain strip */
+  background: var(--seigaiha) 50% 0 / 20px 10px;
   transition: background 400ms;
 }
-.stub__tab::before { content: ""; position: absolute; left: -1px; top: 15px; bottom: 9px; border-left: 2px dotted #fff; opacity: 0.95; }
-.stub__tab-text { writing-mode: vertical-rl; font-family: var(--mincho); font-weight: 700; font-size: 12.5px; letter-spacing: 0.34em; white-space: nowrap; }
-.stub__seal { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff8f4; transform: rotate(-10deg); }
+.stub__tab::before { content: ""; position: absolute; left: -1px; top: 15px; bottom: 9px; border-left: 2px dashed var(--line); }
+.stub__tab-text { align-self: center; padding: 9px 5px; background: var(--rose-600); box-shadow: var(--outline); border-radius: 2px; color: #fff; writing-mode: vertical-rl; font-family: var(--mincho); font-weight: 700; font-size: 12.5px; letter-spacing: 0.34em; white-space: nowrap; }
+.stub__seal { width: 34px; height: 34px; border-radius: 46% 54% 50% 50% / 52% 48% 52% 48%; display: grid; place-items: center; background: #fff8f4; box-shadow: var(--outline); transform: rotate(-10deg); }
 .stub__seal svg { width: 24px; height: 24px; }
 .stub[data-turn] .stub__number { color: var(--berry); }
-.stub[data-turn] .stub__tab { background: linear-gradient(200deg, var(--berry-light) 0 46%, var(--berry) 46%); }
+.stub[data-turn] .stub__tab-text { background: var(--berry); }
 .stub__turn { font-family: var(--mincho); font-weight: 800; font-size: 17px; color: var(--berry); }

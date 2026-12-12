@@ -4,12 +4,17 @@ import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Diorama } from "@/components/crane/Diorama";
+import { typeById } from "@/lib/catalog";
 import { library } from "@/lib/library";
-import { demo, makeToolProvider } from "@/lib/tool-provider";
+import { demo, makeToolProvider, readSavedWish } from "@/lib/tool-provider";
+import { turnClock } from "@/lib/turn-clock";
 
-type Msg = { id: string; role: "user" | "assistant"; content: string; hidden?: boolean };
+/** content is what the feed shows; model (when set) is what the model reads instead. */
+type Msg = { id: string; role: "user" | "assistant"; content: string; model?: string; hidden?: boolean };
+type Choices = Record<string, unknown>;
 
 const KICKOFF = "I just joined the queue for Festival Lumen.";
+const POLL_MS = 3000;
 
 function newId() {
   return Math.random().toString(36).slice(2, 10);
@@ -34,25 +39,72 @@ function useSessionId() {
   );
 }
 
+/** The live values of a sheet's controls: `$party` → party, form fields unwrapped. */
+function readChoices(state: Record<string, unknown> | undefined): Choices {
+  const out: Choices = {};
+  for (const [key, raw] of Object.entries(state ?? {})) {
+    const value = raw && typeof raw === "object" && !Array.isArray(raw) && "value" in raw ? (raw as { value: unknown }).value : raw;
+    if (value === undefined || value === null || value === "") continue;
+    if (key.startsWith("$")) out[key.slice(1)] = value;
+    else if (typeof value !== "object" || Array.isArray(value)) out[key] ??= value;
+  }
+  return out;
+}
+
+const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : []);
+
+/** "2 adults, + grandma, up to €90, Stage view first" */
+function summarise(c: Choices) {
+  const parts: string[] = [];
+  const party = list(c.party);
+  if (party.length) parts.push(party.join(" "));
+  const budget = Number(c.budget);
+  if (Number.isFinite(budget) && budget > 0) parts.push(`up to €${budget} each`);
+  const plan = list(c.plan).map((id) => typeById(id)?.name).filter(Boolean);
+  if (plan.length) parts.push(`${plan[0]} first`);
+  const pri = list(c.priorities);
+  if (pri.length && !plan.length) parts.push(`${pri[0].toLowerCase()} first`);
+  return parts.length ? parts.join(", ") : "your best available seats";
+}
+
 export function Crane() {
   const sessionId = useSessionId();
   const [messages, setMessages] = useState<Msg[]>([]);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [interrupt, setInterrupt] = useState<{ text: string; priorities: string[] } | null>(null);
   const started = useRef(false);
   const history = useRef<Msg[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const streamingRef = useRef<string | null>(null);
+  const draftRef = useRef("");
+  const turnHandled = useRef(false);
+  /** Live control values per assistant message, newest wins. */
+  const sheetState = useRef(new Map<string, Record<string, unknown>>());
+  /** The $variable defaults each sheet declared, for controls the user never touched. */
+  const sheetDefaults = useRef(new Map<string, Record<string, unknown>>());
 
   const toolProvider = useMemo(() => (sessionId ? makeToolProvider(sessionId) : null), [sessionId]);
 
-  const send = useCallback(async (text: string, hidden = false) => {
-    const user: Msg = { id: newId(), role: "user", content: text, hidden };
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const send = useCallback(async (text: string, opts: { hidden?: boolean; model?: string } = {}) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const user: Msg = { id: newId(), role: "user", content: text, model: opts.model, hidden: opts.hidden };
     const reply: Msg = { id: newId(), role: "assistant", content: "" };
-    const convo = [...history.current, user];
+    // A reply cut short by an interruption stays on screen but leaves the model's history.
+    const convo = [...history.current.filter((m) => m.role === "user" || m.content), user];
     history.current = [...convo, reply];
     setMessages(history.current);
     setStreamingId(reply.id);
+    streamingRef.current = reply.id;
     setError(null);
 
     const update = (content: string) => {
@@ -64,8 +116,9 @@ export function Crane() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
-          messages: convo.map(({ role, content }) => ({ role, content })),
+          messages: convo.map(({ role, content, model }) => ({ role, content: model ?? content })),
         }),
       });
       if (!res.ok || !res.body) {
@@ -86,30 +139,109 @@ export function Crane() {
       // Keep the user's turn, drop the empty reply, let them retry with one tap.
       history.current = history.current.filter((m) => m.id !== reply.id || m.content);
       setMessages(history.current);
-      setError(e instanceof Error ? e.message : String(e));
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setStreamingId(null);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setStreamingId(null);
+        streamingRef.current = null;
+      }
     }
   }, []);
 
-  // Moment one: joining the queue. The model answers with the ticket.
+  /** Everything the user has told Crane so far, from the controls on every sheet. */
+  const collectChoices = useCallback((): Choices => {
+    const merged: Choices = {};
+    for (const m of history.current) {
+      if (m.role !== "assistant") continue;
+      Object.assign(merged, readChoices(sheetDefaults.current.get(m.id)), readChoices(sheetState.current.get(m.id)));
+    }
+    const saved = readSavedWish();
+    if (saved) for (const k of ["party", "budget", "priorities", "plan", "needs"]) merged[k] ??= saved[k];
+    delete merged.pick;
+    return merged;
+  }, []);
+
+  // Moment one: joining the queue (or coming back with a saved wish). The model answers with the ticket.
   useEffect(() => {
     if (!sessionId || started.current) return;
     started.current = true;
-    void send(KICKOFF, true);
+    const saved = readSavedWish();
+    if (saved) {
+      void demo.syncWish(sessionId, saved);
+      void send(`I'm back for a new drop. My saved wish: ${JSON.stringify(saved)}`, { hidden: true });
+    } else {
+      void send(KICKOFF, { hidden: true });
+    }
   }, [sessionId, send]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, streamingId]);
+  // The turn: watched at app level, so it arrives even in the middle of an answer.
+  const onTurn = useCallback(() => {
+    turnClock.start();
+    const choices = collectChoices();
+    const typing = draftRef.current.trim();
+    if (typing || streamingRef.current) {
+      setInterrupt({ text: `Searching with what you told me so far: ${summarise(choices)}.`, priorities: list(choices.priorities) });
+    }
+    const told = typing ? { ...choices, typing } : choices;
+    // What they were typing goes with the search, so the box is free again.
+    if (typing) setDraft("");
+    void send(`It's my turn now. What I told you so far: ${JSON.stringify(told)}`, { hidden: true }).finally(() =>
+      setTimeout(() => setInterrupt(null), 900),
+    );
+  }, [collectChoices, send]);
 
-  // Hidden demo controls: Shift+Alt+S jumps near your turn, Shift+Alt+R resets the queue.
+  useEffect(() => {
+    if (!sessionId) return;
+    let alive = true;
+    const poll = async () => {
+      if (turnHandled.current) return;
+      try {
+        const res = await fetch("/api/tools/queue_position", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId }),
+        });
+        const pos = (await res.json()) as { yourTurn?: boolean };
+        if (alive && pos.yourTurn && !turnHandled.current) {
+          turnHandled.current = true;
+          onTurn();
+        }
+      } catch {
+        /* the next poll tries again */
+      }
+    };
+    const t = setInterval(poll, POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [sessionId, onTurn]);
+
+  // While an answer arrives, follow it; once it is in, show the new sheet from its top
+  // (the reveal and the ladder are taller than the screen).
+  useEffect(() => {
+    if (streamingId || error) {
+      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      return;
+    }
+    const sheets = endRef.current?.parentElement?.querySelectorAll(":scope > .sheet, :scope .sheet");
+    const last = sheets?.[sheets.length - 1];
+    const t = setTimeout(() => (last ?? endRef.current)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    return () => clearTimeout(t);
+  }, [messages.length, streamingId, error]);
+
+  // Hidden demo controls: Shift+Alt+S jumps near your turn (~2 s away), Shift+Alt+R resets the queue.
   useEffect(() => {
     if (!sessionId) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.shiftKey || !e.altKey) return;
       if (e.code === "KeyS") void demo.skip(sessionId);
-      if (e.code === "KeyR") void demo.reset(sessionId);
+      if (e.code === "KeyR") {
+        void demo.reset(sessionId);
+        turnHandled.current = false;
+        turnClock.clear();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -117,18 +249,24 @@ export function Crane() {
 
   const onAction = useCallback(
     (event: ActionEvent) => {
-      if (event.type === "continue_conversation" && !streamingId) {
-        void send(event.humanFriendlyMessage);
-      }
+      if (event.type !== "continue_conversation" || streamingRef.current) return;
+      const text = event.humanFriendlyMessage;
+      const context = event.params?.context;
+      const choices = {
+        ...readChoices(event.formState as Record<string, unknown> | undefined),
+        ...(context && typeof context === "object" && !Array.isArray(context) ? (context as Choices) : {}),
+      };
+      const extra = Object.keys(choices).length ? `\n\n(Current choices: ${JSON.stringify(choices)})` : "";
+      void send(text, { model: text + extra });
     },
-    [send, streamingId],
+    [send],
   );
 
   const retry = () => {
     const lastUser = [...history.current].reverse().find((m) => m.role === "user");
     if (!lastUser) return;
     history.current = history.current.filter((m) => m.id !== lastUser.id);
-    void send(lastUser.content, lastUser.hidden);
+    void send(lastUser.content, { hidden: lastUser.hidden, model: lastUser.model });
   };
 
   const submit = (e: React.FormEvent) => {
@@ -136,7 +274,9 @@ export function Crane() {
     const text = draft.trim();
     if (!text || streamingId) return;
     setDraft("");
-    void send(text);
+    const choices = collectChoices();
+    const extra = Object.keys(choices).length ? `\n\n(Current choices: ${JSON.stringify(choices)})` : "";
+    void send(text, { model: text + extra });
   };
 
   // One more fold of the crane for every answer that has arrived.
@@ -156,6 +296,25 @@ export function Crane() {
         </header>
 
         <div className="feed">
+          {interrupt ? (
+            <div className="interrupt" role="alert">
+              <strong className="interrupt__title">It&apos;s your turn</strong>
+              <p className="interrupt__text">{interrupt.text}</p>
+              {interrupt.priorities.length ? (
+                <div className="field">
+                  <div className="field__label">What matters most</div>
+                  <div className="rank">
+                    {interrupt.priorities.slice(0, 3).map((p, i) => (
+                      <span key={p} className="chip" aria-pressed="true">
+                        <span className="rank__badge">{i + 1}</span>
+                        {p}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {messages.map((m) =>
             m.role === "user" ? (
               m.hidden ? null : (
@@ -172,6 +331,8 @@ export function Crane() {
                 toolProvider={toolProvider}
                 queryLoader={null}
                 onAction={onAction}
+                onStateUpdate={(state) => sheetState.current.set(m.id, state)}
+                onParseResult={(r) => r?.stateDeclarations && sheetDefaults.current.set(m.id, r.stateDeclarations)}
               />
             ) : (
               <section key={m.id} className="sheet sheet--blank" aria-label="Crane is answering">
@@ -185,7 +346,7 @@ export function Crane() {
           )}
           {error ? (
             <div className="oops" role="alert">
-              <p>{error}</p>
+              <p>{error} Your choices are still here.</p>
               <button type="button" onClick={retry}>
                 Try again
               </button>

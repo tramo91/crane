@@ -11,7 +11,8 @@
     "start": "next start",
     "deploy": "openui deploy",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:examples": "node scripts/check-examples.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.72",
