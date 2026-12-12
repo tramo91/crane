@@ -30,3 +30,45 @@ stub = TicketStub("Festival Lumen", pos.n, pos.ahead, pos.eta, "Sat 14 June")
 intro = Say("Your place in line for Arena Dorsale is saved and updates automatically.", "note")
 ask = Say("While you wait, what would you like to plan—who is coming, your budget, or what matters most?", "lead")
 ```
+
+### 12 Dec · full run · google/gemini-4-hydrogen-free · 10 / 10 pass
+
+Each prompt sent with curl to `/api/chat` in a fresh session ("after #N" prompts carry the earlier turns, and the `(Current choices: …)` suffix the app adds). Every answer was parsed with the generated spec (`createParser`): **0 parser errors, 0 unresolved, 0 orphaned** in all 10. Every answer has a `Sheet` root, exactly one lead `Say`, and exactly one primary `Button` (none on #1, #8, #9). No unknown components, no Italian UI text. No library or prompt change was needed.
+
+| # | Result | Time | Notes |
+|---|--------|------|-------|
+| 1 | pass | 7.3 s | `TicketStub` + `Query("queue_position", …, 5)`, lead "While you wait, who is coming and what matters?" |
+| 2 | pass | 8.1 s | `$party = ["2 adults"]`, `$budget = 90`, `$priorities = ["Stage view", "Sit together"]`, one "That's right" button carrying all three. |
+| 3 | pass | 10.2 s | Italian input, English UI: `$party = ["2 adults", "+ child"]`, `$budget = 60`, `$priorities = []`. |
+| 4 | pass | 19.0 s | `TicketDecoder(types.rows, $pick = "gold")`; `ticket_types` called with `{}` (no filters, nothing known yet). Slowest call of the run. |
+| 5 | pass | 5.3 s | `ticket_types` `{maxPrice: 90, people: 2}`, button "Build my plan A, B, C". Minor: the lead copied the example ("Tribuna Gold: covered, facing the stage.") although the user didn't ask about Gold. |
+| 6 | pass, partial | 12.0 s | Fresh session: answered with the wish controls (`$party = ["1 adult", "+ grandma"]`, priorities "Quick exit" first) and `needs: ["step-free", "near exit"]` in the button context, but no `ticket_types` query yet, so Pedana is not shown on this turn. Mid-flow (after #2 and after #5) it is exactly as expected, see below. The model invented the options "1 adult" and "3 adults". |
+| 7 | pass | 9.0 s | `FallbackLadder` with `$plan = ["gold", "laterale", "anello"]`, `inventory` refresh 10, `Action([@Run(saveWish), @ToAssistant(…)])`. |
+| 8 | pass | 5.1 s | `TurnReveal` fed by `turn_result` with the plan, `take_seats`, no other button. |
+| 9 | pass | 4.9 s | `turn_result` with party and budget only, no plan, no question. |
+| 10 | pass | 5.1 s | `TicketStub` + `WishCard(saved.wish)` from `get_wish` + "Use my saved wish". |
+
+Grandma mid-flow (the video moment):
+- after #2: `$party = ["2 adults", "+ grandma"]`, "Quick exit" added to priorities, note "I'll prioritize step-free access near an exit.", needs in the button context.
+- after #5: `$pick = "pedana"`, `ticket_types` `{maxPrice: 90, people: 3, needs: ["step-free", "near exit"]}`, lead "Pedana Accessibile fits best for three.", note "Grandma gets the step-free platform by exit 3."
+
+```
+root = Sheet([lead, note, decoder, go])
+lead = Say("Pedana Accessibile fits best for three.", "lead")
+note = Say("Grandma gets the step-free platform by exit 3.", "note")
+$pick = "pedana"
+$party = ["2 adults", "+ grandma"]
+types = Query("ticket_types", {maxPrice: 90, people: 3, needs: ["step-free", "near exit"]}, {rows: []})
+decoder = TicketDecoder(types.rows, $pick)
+go = Button("Build my plan A, B, C", @ToAssistant("Build my plan A, B, C", {first: $pick, party: $party, budget: 90, priorities: ["Stage view", "Sit together"], needs: ["step-free", "near exit"]}))
+```
+
+### 12 Dec · real flow in the browser (Playwright, 390×844) · pass
+
+Ticket → "We're 2, max €90 each, we want a good view and to sit together" → wish controls prefilled with one cobalt "That's right" → tap → decoder fitting €90 → "What is Tribuna Gold?" → decoder with sector C lit → "Build my plan A, B, C" → ladder A Gold, B Laterale, C Parterre B → "Confirm my plan" (saved, `TicketStub` + `WishCard`) → Shift+Alt+S → `TurnReveal`: A Tribuna Gold struck "Sold out", B sector E row 7 seats 14–15 held, €118 total, 8:00 timer, "Take them · €118" → tap → "They're yours". Every turn had exactly one primary button; no console errors or page errors. Second run: wish, then "my grandma is coming too, she can't walk much" → "+ grandma" chip on, "Quick exit" ranked 3rd, note about step-free seats.
+
+- `TurnReveal` appeared 8.9 s after Shift+Alt+S: the queue reaches you in ~2 s, then the app's 3 s poll plus one model call (~6 s).
+- With the default `CRANE_QUEUE_SPEED` (20 places/s) the turn comes ~4 minutes after joining. In an earlier headless run, with slower steps, it arrived during the decoder. That interruption path worked: `TurnReveal` with B held, no question asked.
+- `/api/chat` time over 26 real calls: mean 9.0 s, median 8.0 s, min 3.6 s, max 27.1 s (the "Plan confirmed" turn; the next slowest was 19.0 s).
+
+Screenshots: `real-1-wish.png`, `real-2-decoder.png`, `real-3-turn.png`, `real-4-grandma.png`.
