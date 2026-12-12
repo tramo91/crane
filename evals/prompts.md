@@ -72,3 +72,25 @@ Ticket → "We're 2, max €90 each, we want a good view and to sit together" �
 - `/api/chat` time over 26 real calls: mean 9.0 s, median 8.0 s, min 3.6 s, max 27.1 s (the "Plan confirmed" turn; the next slowest was 19.0 s).
 
 Screenshots: `real-1-wish.png`, `real-2-decoder.png`, `real-3-turn.png`, `real-4-grandma.png`.
+
+### 12 Dec · re-run #5 and #6 after prompt fix 87357a8 · 6 / 6 pass
+
+Three fresh sessions each, real model, parsed with the generated spec: 0 parser errors, 0 unresolved, one lead `Say`, one primary `Button` every time.
+
+- **#5 (after #2), 3 / 3 pass** (5.4–6.4 s). The lead is now the model's own ("Tribuna Gold fits best: head-on, seated, €89."), not the example text. `ticket_types` `{maxPrice: 90, people: 2}`, button "Build my plan A, B, C".
+- **#6 (fresh session), 3 / 3 pass** (12.2–13.9 s). `TicketDecoder` with `$pick = "pedana"` shows up straight away, `ticket_types` with `needs: ["step-free", "near exit"]` (and `people: 3` in 2 of 3 runs), lead like "Pedana Accessibile: step-free, right by exit 3.", plus the wish controls with `$party = ["2 adults", "+ grandma"]` and "Quick exit" ranked first. `PartyPicker` options are the fixed four every time. Minor: one run picked a budget of €80 that the user never gave, and one run left `people` out of `ticket_types`.
+
+```
+root = Sheet([lead, decoder, party, budget, rank, go])
+lead = Say("Pedana Accessibile is step-free, near exit 3.", "lead")
+$pick = "pedana"
+types = Query("ticket_types", {people: 3, needs: ["step-free", "near exit"]}, {rows: []})
+decoder = TicketDecoder(types.rows, $pick)
+$party = ["2 adults", "+ grandma"]
+$budget = 90
+$priorities = ["Quick exit", "Sit together", "Stage view"]
+party = PartyPicker("party", $party, ["2 adults", "+ child", "+ grandma", "+ wheelchair"])
+budget = BudgetRange("budget", $budget, 30, 150)
+rank = PriorityRank("priorities", $priorities, ["Stage view", "Sit together", "Price", "Covered", "Quick exit"])
+go = Button("Build my plan A, B, C", @ToAssistant("Build my plan A, B, C", {party: $party, budget: $budget, priorities: $priorities, first: $pick, needs: ["step-free", "near exit"]}))
+```
