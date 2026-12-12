@@ -28,6 +28,15 @@ Questo file è il brief del progetto (sotto, "Brief originale") più le regole t
 - Comandi demo nascosti: `Shift+Alt+S` porta a 40 posti dal turno (circa 2 s), `Shift+Alt+R` azzera la coda e i posti tenuti (il desiderio salvato resta).
 - `/preview` (solo in sviluppo) disegna tutti gli esempi di `promptOptions` con il Renderer e i tool veri, senza chiamare il modello, e registra le azioni in fondo alla pagina.
 
+## Stile attuale (sostituisce la sezione "Stile: origami di carta" del brief)
+
+Decisione di Tramo del 12 dicembre, dopo aver scartato due stili rosa pastello ("troppo femminile, troppo AI, niente contrasto"):
+- La gru (`PaperCrane.tsx`, rosa, 3D vero in SVG, si piega a ogni risposta, stadi 0–5) è l'UNICA cosa origami e l'unica cosa rosa.
+- Tutto il resto è contrasto: interfaccia grafite #0e0e10, materiale stampato bianco carta (biglietto, pianta dell'arena, la tua fila, chip premuti), un solo accento blu cobalto #2b45ff solo per ciò che è live, l'unica azione primaria del turno e i tuoi posti.
+- Archivo condensato pesante per titoli e numeri, IBM Plex Mono maiuscolo per le etichette. Angoli vivi, filetti sottili. Niente sfumature, vetro, bagliori, card arrotondate, emoji.
+- Tutte le classi sono documentate in cima a `src/app/globals.css`.
+- L'interruzione "è il tuo turno" è una fascia cobalto, non un foglio rosso.
+
 ---
 
 # Brief originale

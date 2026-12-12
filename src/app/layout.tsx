@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
-import { Shippori_Mincho, Zen_Kaku_Gothic_New } from "next/font/google";
+import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 
-const mincho = Shippori_Mincho({
+// Archivo carries a width axis: condensed for ticket numerals, wide for the wordmark.
+const archivo = Archivo({
   subsets: ["latin"],
-  weight: ["500", "700", "800"],
-  variable: "--font-mincho",
+  axes: ["wdth"],
+  variable: "--font-archivo",
 });
 
-const gothic = Zen_Kaku_Gothic_New({
+const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-gothic",
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
 });
 
 export const metadata: Metadata = {
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${mincho.variable} ${gothic.variable}`}>
+    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`}>
       <body>{children}</body>
     </html>
   );

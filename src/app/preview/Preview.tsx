@@ -3,9 +3,9 @@
 import { Renderer, type ActionEvent, type OpenUIError } from "@openuidev/react-lang";
 import { useMemo, useState } from "react";
 
+import { Frame } from "@/components/crane/Frame";
 import { library, promptOptions } from "@/lib/library";
 import { makeToolProvider } from "@/lib/tool-provider";
-import "@/styles/styleguide.css";
 
 const MOMENTS = [
   "1 · Ticket",
@@ -54,8 +54,7 @@ export function Preview() {
   };
 
   return (
-    <main className="stage">
-      <div className="phone">
+    <Frame craneStage={5} long>
         <div className="feed" style={{ paddingBottom: 40 }}>
           {promptOptions.examples.map((program, i) => (
             <div key={i} data-example={i + 1} style={{ display: "contents" }}>
@@ -82,7 +81,6 @@ export function Preview() {
             {log.length ? log.join(" | ") : "No actions yet."}
           </p>
         </div>
-      </div>
-    </main>
+    </Frame>
   );
 }

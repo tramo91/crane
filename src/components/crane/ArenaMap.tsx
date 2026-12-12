@@ -29,12 +29,19 @@ export function ArenaMap({ on = [], sold = [], seats, bareStage }: ArenaMapProps
       role="img"
       aria-label={`Arena map${lit.length ? `, ${lit.join(", ")} highlighted` : ""}${sold.length ? `, ${sold.join(", ")} sold out` : ""}`}
     >
+      <defs>
+        <pattern id="crane-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect className="seatmap__hatch-ground" width="5" height="5" />
+          <line className="seatmap__hatch" x1="0" y1="0" x2="0" y2="5" />
+        </pattern>
+      </defs>
+      <path className="seatmap__mark" d="M6 14V6h8M286 6h8v8M294 256v8h-8M14 264H6v-8" />
       {STANDS.map((id, k) => (
         <path key={id} className={cls(id)} d={wedge(k % 5, ...(k < 5 ? LOW : HIGH))} />
       ))}
-      <rect className={cls("P1", "seatmap__sector--floor")} x="112" y="50" width="76" height="46" rx="3" />
-      <rect className={cls("P2", "seatmap__sector--floor")} x="112" y="104" width="76" height="40" rx="3" />
-      <rect className="seatmap__stage" x="96" y="10" width="108" height="24" rx="3" />
+      <rect className={cls("P1", "seatmap__sector--floor")} x="112" y="50" width="76" height="46" />
+      <rect className={cls("P2", "seatmap__sector--floor")} x="112" y="104" width="76" height="40" />
+      <rect className="seatmap__stage" x="96" y="10" width="108" height="24" />
       {bareStage ? null : (
         <text className="seatmap__label seatmap__label--stage" x="150" y="22">
           STAGE

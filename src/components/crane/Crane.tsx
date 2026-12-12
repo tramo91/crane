@@ -3,7 +3,7 @@
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { Diorama } from "@/components/crane/Diorama";
+import { Frame } from "@/components/crane/Frame";
 import { typeById } from "@/lib/catalog";
 import { library } from "@/lib/library";
 import { demo, makeToolProvider, readSavedWish } from "@/lib/tool-provider";
@@ -15,6 +15,11 @@ type Choices = Record<string, unknown>;
 
 const KICKOFF = "I just joined the queue for Festival Lumen.";
 const POLL_MS = 3000;
+const STARTERS = [
+  "We're 2, max €90 each, good view, sit together",
+  "What is Tribuna Gold?",
+  "Grandma is coming, she walks slowly",
+];
 
 function newId() {
   return Math.random().toString(36).slice(2, 10);
@@ -279,22 +284,23 @@ export function Crane() {
     void send(text, { model: text + extra });
   };
 
+  /** A starter line, sent exactly like a typed wish. */
+  const ask = (text: string) => {
+    if (streamingId) return;
+    const choices = collectChoices();
+    const extra = Object.keys(choices).length ? `\n\n(Current choices: ${JSON.stringify(choices)})` : "";
+    void send(text, { model: text + extra });
+  };
+
   // One more fold of the crane for every answer that has arrived.
   const craneStage = Math.min(5, messages.filter((m) => m.role === "assistant" && m.content).length);
 
-  return (
-    <Diorama craneStage={craneStage}>
-      <div className="phone">
-        <header className="phone__bar">
-          <span className="brand">Crane</span>
-          <span className="phone__event">Festival Lumen · Arena Dorsale</span>
-          <span className="pips" role="img" aria-label={`Your wish: fold ${craneStage} of 5`}>
-            {[1, 2, 3, 4, 5].map((i) => (
-              <i key={i} className="pip" data-on={i <= craneStage || undefined} />
-            ))}
-          </span>
-        </header>
+  // First screen only: the ticket, the question, and three ways to begin.
+  const showStarters =
+    !streamingId && !error && !interrupt && messages.length === 2 && messages[0].content === KICKOFF && !!messages[1].content;
 
+  return (
+    <Frame craneStage={craneStage}>
         <div className="feed">
           {interrupt ? (
             <div className="interrupt" role="alert">
@@ -352,6 +358,18 @@ export function Crane() {
               </button>
             </div>
           ) : null}
+          {showStarters ? (
+            <div className="starters">
+              <div className="field__label">
+                Say it your way <span className="field__hint">or start here</span>
+              </div>
+              {STARTERS.map((line) => (
+                <button key={line} type="button" className="starter" onClick={() => ask(line)}>
+                  {line}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div ref={endRef} />
         </div>
 
@@ -366,7 +384,6 @@ export function Crane() {
             Fold
           </button>
         </form>
-      </div>
-    </Diorama>
+    </Frame>
   );
 }

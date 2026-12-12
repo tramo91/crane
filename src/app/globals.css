@@ -1,185 +1,572 @@
 /* ==========================================================================
-   Crane · papercraft design system (v2)
+   Crane · printed-ticket system ("contrast")
    --------------------------------------------------------------------------
-   An isometric paper model on a pale pink cutting mat. Every piece is cut
-   paper: flat faces in two or three tones, ONE ink outline (--line, 1.5px in
-   the UI, 2px in the scenery), a visible edge of thickness (an offset darker
-   layer, --thick) and hard shadows. No blur, no gloss, no soft gradients.
-   One light, top left, for everything: faces towards it are lighter, edges and
-   shadows fall down and to the right (pressed chips and buttons: straight down).
-   Patterns (seigaiha waves) live on the scenery and on the ticket tab only,
-   never behind text. Inside a sheet the controls are flat and calm, and every
-   turn has ONE .btn-primary: berry is kept for it and for your seats.
-
-   Tokens added in v2: --line, --line-soft, --thick, --outline (the 1.5px ink
-   ring as a box-shadow), --seigaiha, --seigaiha-mint. --shadow-sheet and
-   --shadow-press now mean "outline + edge of thickness".
-
-   Files: styles/diorama.css (scene, phone, feed) · styles/paper.css (sheet,
-   text, ticket, composer, states) · styles/controls.css (moment 2 controls,
-   buttons) · styles/moments.css (decoder, seat map, ladder, reveal, interrupt)
+   Graphite ground, paper-white printed matter, ONE cobalt accent.
+   - Graphite (--ground) is the interface: text, controls, hairline rules (--rule).
+   - Paper-white (--stock) is anything printed: the ticket, the arena plan, the
+     row of the plan that is yours, a pressed chip, the error slip.
+   - Cobalt (--accent) is kept for three things only: what is live (queue, hold
+     timer, "it's your turn"), THE primary button of the turn, and your sector/seats.
+   - Sharp corners everywhere (only the phone frame is rounded). No shadows, no
+     gradients as decoration, no glass. Rules: 1px hairline, 1.5-2px for a heading rule.
+   - Type: Archivo (width axis: condensed 62% for numerals and big titles, 88% for
+     headlines, 110-125% for the wordmark and buttons), IBM Plex Mono uppercase for labels.
+   - The paper crane (PaperCrane.tsx) is the only folded, pink object.
 
    CLASS LIST (class → what it is → expected markup)
 
-   Frame
-   .stage.diorama     scene root, rendered by <Diorama craneStage>. Wraps the phone. Draws the mat,
-                      the kiosk, the queue and the arena model; on a phone a band with the kiosk.
-   .phone             phone frame on desktop, full screen under 480px.
-                      <div.phone> <header.phone__bar> <div.feed> <form.composer>
-   .phone__bar        <span.brand>Crane</span> <span.phone__event> <span.pips>
-   .pips / .pip       fold counter, five diamonds. <span.pips><i.pip data-on>…
-   .feed              scrolling column of turns (gap, perspective for unfolding)
-   .wish              what the user said, a pink slip on the right. <p.wish>
+   Frame (Frame.tsx)
+   .stage             page root. <main.stage><aside.board/><div.phone/></main>
+   .board             desktop signage column (hidden under 960px): .board__kicker, .board__name,
+                      .board__line, dl.board__facts, .board__foot
+   .phone             phone frame on desktop, full screen under 480px. .phone--long (dev preview) grows.
+                      <div.phone> <header.mast> <div.feed> <form.composer>
+   .mast              masthead: <div.mast__text><span.brand/><span.mast__event/><span.pips/></div>
+                      <div.mast__crane><PaperCrane stage={0..5}/></div>
+   .pips / .pip       fold counter. <span.pips><i.pip data-on/> ×5 <span.pips__count>Fold 2/5</span>
+   .feed              scrolling column of turns
+   .wish              what the user said: a quoted line, right aligned, not a bubble. <p.wish>
+   .starters          first screen only, pinned to the bottom of the feed.
+                      <div.starters><div.field__label/><button.starter> ×3
    .composer          <form.composer><input><button>Fold</button></form>
 
    Sheet and text
-   .sheet             ONE sheet per AI turn. <section.sheet><div.sheet__fold aria-hidden/>…
-   .sheet--blank      answer arriving: lines write themselves in, no spinner.
-                      <section.sheet.sheet--blank><div.sheet__fold/><div.blank-line/> ×3
-                      (.blank-line--short, .blank-line--mid for widths)
-   .say               body text. .say--lead the one question (Mincho). .say--note small print.
-   .field             a labelled group of controls. <div.field><div.field__label>Who is coming
+   .sheet             ONE per AI turn, flat on the ground. <section.sheet><div.sheet__fold aria-hidden/>…
+                      (.sheet__fold is not drawn in this system)
+   .sheet--blank      answer arriving: lines print themselves in, no spinner.
+                      <section.sheet.sheet--blank><div.blank-line/> … (.blank-line--mid, --short)
+   .say               body text. .say--lead the one question. .say--note small print (mono).
+   .field             a labelled group. <div.field><div.field__label>Who is coming
                       <span.field__hint>tap in order</span></div> …control… </div>
-   .oops              model error slip. <div.oops role=alert><p>…</p><button>Try again</button>
+   .oops              model error slip (paper). <div.oops role=alert><p>…</p><button>Try again</button>
    .metric            proof line. <p.metric>From your turn to your seats <strong>9 s</strong></p>
 
    Moment 1
    .stub              the queue ticket, see TicketStub.tsx. data-turn when it is your turn.
-                      Die-cut: the outline follows the torn edge; the tab carries the wave band.
+                      .stub__track style="--done:12%" is the queue already walked.
 
    Moment 2
    .chips             wrap of chips. <div.chips role=group>
    .chip              <button.chip aria-pressed="true|false">2 adults</button>
-                      pressed = folded rose paper. .chip--add for "+ child" style options.
+                      pressed = paper-white on graphite. .chip--add (dashed) for "+ child" options.
+                      A <span.chip> without aria-pressed is a read-only tag.
    .range             budget slider. <div.range style="--fill:45%">
                         <div.range__value><small>up to</small>€90</div>
                         <input type=range min max value>
                         <div.range__scale><span>€40</span><span>€150</span></div></div>
-                      --fill = (value-min)/(max-min) as a percentage, set it on change.
    .rank              priorities tapped in order. <div.rank role=group>
                         <button.chip aria-pressed=true><span.rank__badge>1</span>Stage view</button>
-                        <button.chip aria-pressed=false><span.rank__badge/>Price</button>
-                      empty badge = dashed ring waiting for a number.
-   .btn-primary       THE action of the turn, full width. <button.btn-primary>
-   .btn-quiet         secondary, text only. <button.btn-quiet>
+                      empty badge = dashed square waiting for a number.
+   .btn-primary       THE action of the turn: cobalt, full width, arrow. <button.btn-primary>
+   .btn-quiet         secondary, mono underlined text. <button.btn-quiet>
    .actions           stack for the two. <div.actions><button.btn-primary/><button.btn-quiet/>
 
    Moment 3
-   .decoder           <table.decoder><thead><tr><th>…</thead><tbody>
-                        <tr aria-selected="true"> = highlighted row
+   .decoder           departure board. <table.decoder><thead><tr><th>…</thead><tbody>
+                        <tr aria-selected="true"> = paper row with a cobalt bar
                         <td><strong>Type</strong><small>where</small></td> … <td.decoder__price>89</td>
-   .seatmap           flat map. <svg.seatmap viewBox> with
-                        <path.seatmap__sector> ×12 (.is-on highlighted, .is-sold struck out),
-                        <rect.seatmap__stage>, <text.seatmap__label>, <text.seatmap__label--on>
+   .seatmap           printed plan on paper. <svg.seatmap viewBox> with
+                        <path.seatmap__sector> ×12 (.is-on cobalt, .is-sold hatched via #crane-hatch),
+                        <rect.seatmap__stage>, <text.seatmap__label> (--on, --sold, --stage),
+                        <circle.seatmap__seat>, <path.seatmap__mark> registration corners
 
    Moment 4
-   .ladder            <ol.ladder><li.ladder__step data-state="on|sold|"(empty)>
+   .ladder            boarding-pass rows. <ol.ladder><li.ladder__step data-state="on|sold|"(empty)>
                         <span.ladder__badge>A</span>
-                        <div.ladder__body><strong>Tribuna Gold</strong><span>2 together · up to €89</span></div>
+                        <div.ladder__body><strong>Tribuna Gold</strong><span>where · €89</span></div>
                         <span.ladder__tag>sold out</span>   (optional)
-                      steps climb to the right like stairs. sold = struck through live.
+                      on = paper row, cobalt badge. sold = hatched, struck through live.
 
    Moment 5
-   .reveal            the accordion sheet. <div.reveal data-open="true|false">
+   .reveal            the folded plan. <div.reveal data-open="true|false">
                         <div.reveal__fold>
                           <div.reveal__panel><div.reveal__slice>MAP</div>
                             <div.reveal__panel><div.reveal__slice>MAP</div>
                               <div.reveal__panel><div.reveal__slice>MAP</div></div></div></div>
                           <div.reveal__pop>
                             <span.reveal__pin style="left:..%;top:..%">14</span> …
+                            <span.reveal__pin.reveal__pin--stage>STAGE</span>
                           </div>
                         </div></div>
-                      The three panels are NESTED (each hinges on the one above) and
-                      each slice holds the SAME map; CSS shows a third of it per panel.
-                      --panel-h sets the height of one panel. Pins stand up after the unfold.
-                      Inside an open .reveal every .seatmap__sector becomes a cut piece with an
-                      edge of thickness and .is-on stands a step higher: a paper model of the arena.
+                      The three panels are NESTED (each hinges on the one above) and each slice
+                      holds the SAME map; CSS shows a third of it per panel. --panel-h = one panel.
+                      Pins stand up after the unfold (560ms).
    .hold              <div.hold style="--left:96%"><span.hold__label>Seats held for you</span>
                         <span.hold__time>7:42</span><span.hold__bar/></div>
 
    Critical state
-   .interrupt         "It's your turn" sheet, drops from the top of the feed and sticks.
+   .interrupt         "It's your turn": a cobalt banner that drops from the top of the feed and sticks.
                       <div.interrupt role=alert><strong.interrupt__title>It's your turn</strong>
-                        <p.interrupt__text>…</p> (optional .chips inside) </div>
+                        <p.interrupt__text>…</p> (optional .field with .rank inside) </div>
 
-   Crane
-   <OrigamiCrane stage={0..5} size tone="paper|rose" still turn />
+   Dev
+   .sg-cap            caption between examples on /preview
    ========================================================================== */
 
-@import "../styles/diorama.css";
-@import "../styles/paper.css";
-@import "../styles/controls.css";
-@import "../styles/moments.css";
-
 :root {
-  /* paper */
-  --paper: #fffdf9;
-  --paper-shade: #fbeeea;
-  --paper-fold: #f6dcdc;
-  --screen: #fff3f0;
-  /* pinks, light to deep */
-  --blush-100: #ffecea;
-  --blush-200: #ffdde0;
-  --pink-300: #fbc4cd;
-  --pink-400: #f5a5b6;
-  --rose-500: #ea839c;
-  --rose-600: #d9607f;
-  /* the hanko red of this world: one accent, for the one action and for your seats */
-  --berry: #cf2f55;
-  --berry-light: #df4b6d;
-  --berry-deep: #a31d41;
-  /* friends */
-  --peach: #ffd9c2;
-  --lilac: #d9c4ec;
-  --lilac-deep: #9a7cc4;
-  --mint: #bfe5d3;
-  --mint-deep: #3f8f72;
-  /* ink */
-  --ink: #45243a;
-  --ink-soft: #84596d;
-  --ink-faint: #b993a3;
-
-  /* papercraft: the one outline ink, the side of a cut sheet, the hard shadow under it */
-  --line: #8a3b5c;
-  --line-soft: #d98aa2;
-  --thick: #f4b4c2;
-  --edge: rgba(214, 110, 140, 0.42);
-  --cast: rgba(226, 140, 164, 0.3);
-  --outline: 0 0 0 1.5px var(--line);
-  --shadow-sheet: var(--outline), 3px 4px 0 0 var(--thick), 3px 4px 0 1.5px var(--line);
-  --shadow-press: var(--outline), 0 3px 0 0 var(--rose-600), 0 3px 0 1.5px var(--line);
-
-  --mincho: var(--font-mincho), "Shippori Mincho", "Hiragino Mincho ProN", Georgia, serif;
-  --gothic: var(--font-gothic), "Zen Kaku Gothic New", system-ui, sans-serif;
-
-  /* seigaiha, the wave pattern. Only on the ticket and the scenery, never behind text. */
-  --seigaiha: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10'%3E%3Crect width='100%' height='100%' fill='%23e57a95'/%3E%3Cg fill='%23e57a95' stroke='%23f9c3cd' stroke-width='1.2'%3E%3Ccircle cx='10' cy='-5' r='9.4'/%3E%3Ccircle cx='10' cy='-5' r='6.6'/%3E%3Ccircle cx='10' cy='-5' r='3.3'/%3E%3Ccircle cx='0' cy='0' r='9.4'/%3E%3Ccircle cx='0' cy='0' r='6.6'/%3E%3Ccircle cx='0' cy='0' r='3.3'/%3E%3Ccircle cx='20' cy='0' r='9.4'/%3E%3Ccircle cx='20' cy='0' r='6.6'/%3E%3Ccircle cx='20' cy='0' r='3.3'/%3E%3Ccircle cx='10' cy='5' r='9.4'/%3E%3Ccircle cx='10' cy='5' r='6.6'/%3E%3Ccircle cx='10' cy='5' r='3.3'/%3E%3Ccircle cx='0' cy='10' r='9.4'/%3E%3Ccircle cx='0' cy='10' r='6.6'/%3E%3Ccircle cx='0' cy='10' r='3.3'/%3E%3Ccircle cx='20' cy='10' r='9.4'/%3E%3Ccircle cx='20' cy='10' r='6.6'/%3E%3Ccircle cx='20' cy='10' r='3.3'/%3E%3Ccircle cx='10' cy='15' r='9.4'/%3E%3Ccircle cx='10' cy='15' r='6.6'/%3E%3Ccircle cx='10' cy='15' r='3.3'/%3E%3C/g%3E%3C/svg%3E");
-  --seigaiha-mint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Crect width='100%' height='100%' fill='%23cfeedd'/%3E%3Cg fill='%23cfeedd' stroke='%236fb596' stroke-width='1'%3E%3Ccircle cx='8' cy='-4' r='7.5'/%3E%3Ccircle cx='8' cy='-4' r='5.28'/%3E%3Ccircle cx='8' cy='-4' r='2.64'/%3E%3Ccircle cx='0' cy='0' r='7.5'/%3E%3Ccircle cx='0' cy='0' r='5.28'/%3E%3Ccircle cx='0' cy='0' r='2.64'/%3E%3Ccircle cx='16' cy='0' r='7.5'/%3E%3Ccircle cx='16' cy='0' r='5.28'/%3E%3Ccircle cx='16' cy='0' r='2.64'/%3E%3Ccircle cx='8' cy='4' r='7.5'/%3E%3Ccircle cx='8' cy='4' r='5.28'/%3E%3Ccircle cx='8' cy='4' r='2.64'/%3E%3Ccircle cx='0' cy='8' r='7.5'/%3E%3Ccircle cx='0' cy='8' r='5.28'/%3E%3Ccircle cx='0' cy='8' r='2.64'/%3E%3Ccircle cx='16' cy='8' r='7.5'/%3E%3Ccircle cx='16' cy='8' r='5.28'/%3E%3Ccircle cx='16' cy='8' r='2.64'/%3E%3Ccircle cx='8' cy='12' r='7.5'/%3E%3Ccircle cx='8' cy='12' r='5.28'/%3E%3Ccircle cx='8' cy='12' r='2.64'/%3E%3C/g%3E%3C/svg%3E");
-
-  --fold-ms: 520ms;
-  --fold-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .22 0 0 0 0 .32 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ground: #0e0e10;
+  --ground-raised: #17171a;
+  --rule: #2e2e33;
+  --type: #f3f2ee;
+  --type-dim: #9a9aa1;
+  --stock: #f3f2ee;
+  --stock-rule: #cfcec8;
+  --ink: #0e0e10;
+  --ink-dim: #64646b;
+  --accent: #2b45ff;
+  --board: #e7e6e1;
+  --grotesk: var(--font-archivo), "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, Menlo, monospace;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 body {
-  font-family: var(--gothic);
-  color: var(--ink);
-  background: #f3abbb;
+  font-family: var(--grotesk);
+  color: var(--type);
+  background: var(--board);
   -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; border-radius: 0; }
+
+/* Small caps label used across the system. */
+.board__kicker, .board__facts dt, .board__foot, .mast__event, .stub__event, .stub__label,
+.stub__cell, .stub__code, .say--note, .wish::before, .composer input::placeholder {
+  font-family: var(--mono); font-size: 10.5px; line-height: 1.4;
+  text-transform: uppercase; letter-spacing: 0.09em;
+}
+
+/* Desktop: a signage column next to the phone. On a phone: full screen. */
+.stage {
+  min-height: 100%; display: flex; align-items: center; justify-content: center;
+  gap: clamp(40px, 7vw, 120px); padding: 24px;
+}
+.board { display: none; color: var(--ink); width: min(420px, 38vw); }
+@media (min-width: 960px) { .board { display: block; } }
+.board__kicker { display: flex; align-items: center; gap: 10px; }
+.board__kicker::before { content: ""; width: 28px; height: 10px; background: var(--accent); }
+.board__name {
+  margin: 18px 0 14px -0.05em;
+  font-size: clamp(96px, 12vw, 168px); line-height: 0.8; font-weight: 800; font-stretch: 62%;
+  text-transform: uppercase; letter-spacing: -0.02em;
+}
+.board__line { font-size: 22px; line-height: 1.2; font-weight: 500; letter-spacing: -0.01em; max-width: 14em; }
+.board__facts { margin-top: 44px; border-top: 2px solid var(--ink); }
+.board__facts div { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--stock-rule); }
+.board__facts dt { color: var(--ink-dim); }
+.board__facts dd { font-size: 15px; font-weight: 600; }
+.board__foot { margin-top: 18px; color: var(--ink-dim); }
+
+.phone {
+  width: 390px; height: min(844px, calc(100vh - 48px)); flex: none;
+  display: flex; flex-direction: column;
+  background: var(--ground);
+  border-radius: 36px; outline: 1px solid #000;
   overflow: hidden;
 }
-button, input { font: inherit; color: inherit; }
+@media (max-width: 480px) {
+  .stage { padding: 0; }
+  .phone { width: 100%; height: 100dvh; border-radius: 0; outline: 0; }
+}
+
+/* Masthead: wordmark left, the crane right, casting a hard shadow on a raised strip. */
+.mast {
+  position: relative; flex: none; height: 152px;
+  display: flex; justify-content: space-between;
+  padding: 22px 20px 0; background: var(--ground-raised); border-bottom: 1px solid var(--rule);
+  --crane-shadow: #060607;
+}
+.mast__text { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 16px; }
+.brand { font-weight: 800; font-stretch: 125%; font-size: 21px; line-height: 1; text-transform: uppercase; letter-spacing: 0.01em; }
+.mast__event { color: var(--type-dim); }
+.mast__crane { position: absolute; right: 14px; top: 6px; width: 214px; }
+.mast__crane svg { display: block; width: 100%; height: auto; }
+
+.feed { flex: 1; overflow-y: auto; padding: 20px 20px 24px; display: flex; flex-direction: column; gap: 22px; scrollbar-width: none; }
+
+/* What the user said: a quoted line with a cobalt rule, right aligned. */
+.wish {
+  align-self: flex-end; max-width: 86%;
+  border-left: 2px solid var(--accent); padding: 1px 0 2px 12px;
+  font-size: 15.5px; line-height: 1.4; font-weight: 500;
+}
+.wish::before { content: "You"; display: block; margin-bottom: 3px; color: var(--type-dim); font-weight: 400; }
+
+/* One AI turn. Flat on the ground: no card, no shadow. */
+.sheet { display: flex; flex-direction: column; gap: 18px; animation: sheet-in 380ms cubic-bezier(.2,.8,.2,1) both; }
+.sheet__fold { display: none; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(8px); } }
+
+.sheet--blank { gap: 10px; }
+.blank-line { height: 26px; width: 82%; background: var(--ground-raised); animation: breathe 1s ease-in-out infinite alternate; }
+.blank-line--short { width: 48%; animation-delay: 160ms; }
+@keyframes breathe { from { opacity: 0.4; } to { opacity: 1; } }
+
+.say { font-size: 15.5px; line-height: 1.45; color: #d6d5d2; }
+.say--lead { color: var(--type); font-weight: 700; font-stretch: 88%; font-size: 31px; line-height: 1.02; letter-spacing: -0.022em; text-wrap: balance; }
+.say--note { color: var(--type-dim); font-size: 11px; line-height: 1.55; }
+
+/* Ticket: white stock, black ink, notched perforation, barcode tab. */
+.stub {
+  --tab: 58px; --notch: 7px;
+  display: grid; grid-template-columns: 1fr auto var(--tab);
+  background: var(--stock); color: var(--ink);
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+  animation: tear 560ms cubic-bezier(.3,1.3,.4,1) both;
+  transform-origin: 100% 50%;
+}
+@keyframes tear {
+  0% { opacity: 0; transform: translateX(-22px) rotate(-3deg); }
+  60% { opacity: 1; transform: translateX(3px) rotate(0.8deg); }
+  100% { transform: none; }
+}
+.stub__body { display: flex; flex-direction: column; min-width: 0; }
+.stub__event { display: flex; justify-content: space-between; gap: 8px; margin: 0 14px; padding: 11px 0 9px; border-bottom: 1.5px solid var(--ink); font-weight: 500; }
+.stub__label { display: flex; justify-content: space-between; padding: 12px 14px 0; color: var(--ink-dim); }
+.stub__live { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.stub__live::before { content: ""; width: 7px; height: 7px; background: var(--accent); animation: blink 1.6s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0.15; } }
+.stub__number {
+  padding: 2px 14px 10px;
+  font-weight: 800; font-stretch: 62%; font-size: 104px; line-height: 0.86; letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.stub__no { font-family: var(--mono); font-weight: 500; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: 5.2em; margin-right: 6px; }
+.stub__meta { display: grid; grid-template-columns: 1fr 1fr; border-top: 1.5px solid var(--ink); margin-top: auto; }
+.stub__cell { padding: 9px 14px 10px; color: var(--ink-dim); display: flex; flex-direction: column-reverse; gap: 1px; }
+.stub__cell b { font-family: var(--grotesk); font-size: 19px; font-weight: 700; font-stretch: 88%; letter-spacing: -0.01em; text-transform: none; color: var(--ink); font-variant-numeric: tabular-nums; }
+.stub__eta { background: var(--accent); color: #dfe3ff; }
+.stub__eta b { color: #fff; }
+.stub__turn { grid-column: 1 / -1; padding: 13px 14px; background: var(--accent); color: #fff; font-size: 19px; font-weight: 800; font-stretch: 110%; text-transform: uppercase; letter-spacing: 0.02em; }
+.stub[data-turn] .stub__number { color: var(--accent); }
+.stub__perforation { width: 0; border-left: 1.5px dashed var(--ink); margin: 12px 0; }
+.stub__tab { display: flex; align-items: stretch; justify-content: center; gap: 7px; padding: 14px 0; }
+.stub__bars {
+  width: 20px;
+  background: linear-gradient(var(--ink) 0 3px, #0000 3px 5px, var(--ink) 5px 6px, #0000 6px 9px, var(--ink) 9px 13px, #0000 13px 14px, var(--ink) 14px 15px, #0000 15px 18px, var(--ink) 18px 20px, #0000 20px 21px, var(--ink) 21px 22px, #0000 22px 26px, var(--ink) 26px 29px, #0000 29px 31px) 0 0 / 100% 31px;
+}
+.stub__code { writing-mode: vertical-rl; text-align: center; font-size: 9px; color: var(--ink); }
+
+.oops { border: 1px solid var(--rule); border-left: 4px solid var(--accent); background: var(--ground-raised); padding: 12px 14px; font-size: 13.5px; line-height: 1.35; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.oops button { flex: none; background: var(--type); color: var(--ink); border: 0; padding: 9px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+
+.composer { flex: none; display: flex; border-top: 1px solid var(--rule); background: var(--ground); }
+.composer input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 20px; font-size: 15.5px; outline: none; caret-color: var(--accent); }
+.composer input::placeholder { color: var(--type-dim); }
+.composer input:focus { box-shadow: inset 0 2px 0 var(--accent); }
+.composer button {
+  background: var(--accent); color: #fff; border: 0; padding: 0 24px; cursor: pointer;
+  font-weight: 800; font-stretch: 110%; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em;
+}
+.composer button:disabled { background: var(--ground-raised); color: var(--type-dim); cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .stub, .stub__live::before, .blank-line { animation: none; }
+}
+
+/* ---- additions on top of the accepted frame ---- */
+:root { --rule-strong: #5d5d66; --accent-press: #1f36e0; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+body { overflow: hidden; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-:focus-visible { outline: 2.5px solid var(--lilac-deep); outline-offset: 2px; }
+
+.field__label, .chip, .range__value small, .range__scale, .btn-quiet, .decoder th, .decoder small,
+.ladder__body span, .ladder__tag, .hold__label, .metric, .pips__count, .sg-cap, .seatmap__label,
+.reveal__pin, .interrupt::before, .sheet--blank::before, .oops::before {
+  font-family: var(--mono); font-size: 10.5px; line-height: 1.4; font-weight: 400;
+  text-transform: uppercase; letter-spacing: 0.09em;
+}
+
+.phone--long { height: auto; min-height: min(844px, calc(100vh - 48px)); overflow: visible; }
+.phone--long .feed { overflow: visible; }
+.sg-cap { color: var(--accent); background: var(--type); align-self: flex-start; padding: 3px 8px; color: var(--ink); margin-top: 18px; }
+
+/* Masthead: fold counter under the event name. */
+.mast { height: 148px; padding-top: 20px; }
+.mast__text { gap: 0; padding-bottom: 14px; position: relative; z-index: 1; }
+.mast__event { margin-top: auto; }
+.mast__crane { right: 8px; top: 2px; width: 204px; }
+.pips { display: flex; align-items: center; gap: 4px; margin-top: 9px; }
+.pip { width: 14px; height: 5px; background: var(--rule-strong); transition: background 300ms; }
+.pip[data-on] { background: var(--type); }
+.pips__count { margin-left: 6px; color: var(--type-dim); }
+
+.feed { scroll-padding: 20px; }
+
+/* The user's line: quoted, right aligned, a paper rule (cobalt is kept for live things). */
+.wish { border-left-color: var(--type); animation: sheet-in 300ms var(--ease) both; }
+
+/* Starters: three ways to begin, pinned above the composer on the first screen. */
+.starters { margin-top: auto; display: flex; flex-direction: column; animation: sheet-in 380ms var(--ease) 500ms both; }
+.starters .field__label { padding-bottom: 8px; border-bottom: 1px solid var(--rule-strong); }
+.starter {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left;
+  background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 13px 0; min-height: 48px;
+  font-size: 15px; line-height: 1.25; font-weight: 500; color: var(--type);
+}
+.starter::after { content: "→"; font-family: var(--mono); color: var(--type-dim); transition: transform 160ms; }
+.starter:last-child { border-bottom: 0; }
+.starter:hover::after { transform: translateX(3px); color: var(--type); }
+
+/* Answer arriving: the sheet prints line by line. */
+.sheet--blank { gap: 9px; }
+.sheet--blank::before { content: "Folding your answer"; color: var(--type-dim); }
+.blank-line { height: 22px; width: 100%; background: var(--ground-raised); border-left: 3px solid var(--type); transform-origin: 0 50%; animation: print 1.8s steps(14) infinite both; }
+.blank-line:nth-child(3) { animation-delay: 180ms; width: 88%; }
+.blank-line--mid { width: 64%; animation-delay: 360ms; }
+.blank-line--short { width: 40%; animation-delay: 540ms; }
+@keyframes print { 0% { clip-path: inset(0 100% 0 0); } 45%, 100% { clip-path: inset(0 0 0 0); } }
+
+/* Ticket: the queue already walked, as a ruler under the number. */
+.stub__number { padding-bottom: 8px; }
+.stub__track {
+  --done: 0%; position: relative; height: 7px; margin: 0 14px 10px;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 1px, #0000 1px 6px) 0 0 / 100% 100%;
+}
+.stub__track::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: max(7px, var(--done)); background: var(--accent); transition: width 900ms var(--ease); }
+
+/* ---- Fields ---- */
+.field { display: flex; flex-direction: column; gap: 11px; padding-top: 11px; border-top: 1px solid var(--rule-strong); }
+.field__label { display: flex; justify-content: space-between; gap: 12px; color: var(--type); }
+.field__hint { color: var(--type-dim); }
+
+/* ---- Chips: mono toggles. Pressed = paper on graphite. ---- */
+.chips, .rank { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px;
+  font-size: 11.5px; font-weight: 500; letter-spacing: 0.07em; color: var(--type);
+  background: transparent; border: 1px solid var(--rule-strong);
+  transition: background 120ms, color 120ms, border-color 120ms;
+}
+.chip--add { border-style: dashed; color: #c9c8c4; }
+button.chip:hover { border-color: var(--type); }
+.chip[aria-pressed="true"] { background: var(--stock); color: var(--ink); border-color: var(--stock); border-style: solid; }
+button.chip:active { transform: translateY(1px); }
+span.chip { min-height: 30px; padding: 0 9px; font-size: 10.5px; }
+.rank__badge {
+  flex: none; width: 20px; height: 20px; margin-left: -4px; display: grid; place-items: center;
+  font-family: var(--grotesk); font-weight: 800; font-size: 13px; letter-spacing: 0;
+  background: var(--ink); color: var(--stock);
+}
+.rank__badge:empty { background: none; border: 1px dashed var(--rule-strong); }
+span.chip .rank__badge { width: 16px; height: 16px; font-size: 11px; }
+
+/* ---- Budget ---- */
+.range { --fill: 50%; display: grid; grid-template-columns: 1fr; gap: 6px; }
+.range__value { display: flex; align-items: baseline; gap: 10px; font-weight: 800; font-stretch: 62%; font-size: 68px; line-height: 0.86; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+.range__value small { color: var(--type-dim); font-stretch: 100%; }
+.range input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 36px; margin: 2px 0 0; background: transparent; cursor: pointer; outline-offset: 0;
+}
+.range input[type="range"]::-webkit-slider-runnable-track {
+  height: 12px;
+  background:
+    linear-gradient(90deg, var(--type) 0 var(--fill), #0000 var(--fill)) 0 50% / 100% 4px no-repeat,
+    repeating-linear-gradient(90deg, var(--rule-strong) 0 1px, #0000 1px 10px) 0 0 / 100% 100%,
+    linear-gradient(var(--rule-strong), var(--rule-strong)) 0 50% / 100% 1px no-repeat;
+}
+.range input[type="range"]::-moz-range-track { height: 4px; background: linear-gradient(90deg, var(--type) 0 var(--fill), var(--rule-strong) var(--fill)); }
+.range input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 32px; margin-top: -10px; background: var(--stock); border: 0; box-shadow: 0 0 0 3px var(--ground); }
+.range input[type="range"]::-moz-range-thumb { width: 14px; height: 32px; background: var(--stock); border: 0; border-radius: 0; }
+.range__scale { display: flex; justify-content: space-between; color: var(--type-dim); }
+
+/* ---- Buttons: one cobalt action per turn. ---- */
+.actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.btn-primary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 0 18px;
+  background: var(--accent); color: #fff; border: 0; text-align: left;
+  font-weight: 800; font-stretch: 110%; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em;
+  transition: background 120ms;
+}
+.btn-primary::after { content: "→"; font-family: var(--mono); font-weight: 500; font-size: 18px; transition: transform 160ms; }
+.btn-primary:hover { background: var(--accent-press); }
+.btn-primary:hover::after { transform: translateX(4px); }
+.btn-primary:active { transform: translateY(1px); }
+.btn-primary:disabled { background: var(--ground-raised); color: var(--type-dim); cursor: default; box-shadow: inset 0 0 0 1px var(--rule); }
+.btn-quiet {
+  align-self: flex-start; min-height: 40px; padding: 0; background: none; border: 0; color: #c9c8c4; font-size: 11px;
+  text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 4px;
+}
+.btn-quiet:hover { color: var(--type); text-decoration-color: var(--type); }
+
+/* Only the newest turn keeps its cobalt action; answered ones go quiet. */
+.phone:not(.phone--long) .feed > :has(~ .wish, ~ .sheet, ~ * .sheet) .btn-primary:not(:disabled) {
+  background: transparent; color: var(--type); box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+/* ---- Moment 3: decoder, a departure board ---- */
+.decoder { width: 100%; border-collapse: collapse; }
+.decoder th { text-align: left; padding: 0 10px 7px; color: var(--type-dim); border-bottom: 1.5px solid var(--type); }
+.decoder th:last-child { text-align: right; }
+.decoder td { padding: 11px 10px; vertical-align: top; border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 1.25; font-weight: 500; }
+.decoder td:first-child { border-left: 4px solid #0000; }
+.decoder strong { display: block; font-weight: 700; font-stretch: 88%; font-size: 18px; letter-spacing: -0.01em; }
+.decoder small { display: block; margin-top: 3px; color: var(--type-dim); font-size: 10px; }
+.decoder__price { text-align: right; font-weight: 800; font-stretch: 62%; font-size: 32px !important; line-height: 0.9 !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.decoder__price::before { content: "€"; font-family: var(--mono); font-weight: 400; font-size: 11px; vertical-align: 1.2em; margin-right: 2px; color: var(--type-dim); }
+.decoder tbody tr { transition: background 120ms; }
+.decoder tbody tr:not([aria-selected="true"]):hover { background: var(--ground-raised); }
+.decoder tr[aria-selected="true"] { background: var(--stock); color: var(--ink); }
+.decoder tr[aria-selected="true"] td { border-bottom-color: var(--stock); }
+.decoder tr[aria-selected="true"] td:first-child { border-left-color: var(--accent); }
+.decoder tr[aria-selected="true"] small, .decoder tr[aria-selected="true"] .decoder__price::before { color: var(--ink-dim); }
+.decoder tr:focus-visible { outline-offset: -2px; }
+
+/* ---- The arena plan: printed on paper, cobalt = selected / yours, hatched = sold ---- */
+.seatmap { display: block; width: 100%; height: auto; background: var(--stock); }
+.seatmap__sector { fill: var(--stock); stroke: var(--ink); stroke-width: 1; stroke-linejoin: miter; transition: fill 300ms; }
+.seatmap__sector--floor { fill: #e4e3dd; }
+.seatmap__sector.is-on { fill: var(--accent); }
+.seatmap__sector.is-sold { fill: url(#crane-hatch); stroke: var(--ink-dim); }
+.seatmap__hatch-ground { fill: var(--stock); }
+.seatmap__hatch { stroke: #8d8c88; stroke-width: 1.6; }
+.seatmap__mark { fill: none; stroke: var(--ink); stroke-width: 0.8; }
+.seatmap__stage { fill: var(--ink); }
+.seatmap__label { font-size: 8px; font-weight: 500; fill: var(--ink); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.seatmap__label--on { fill: #fff; }
+.seatmap__label--stage { fill: var(--stock); letter-spacing: 0.3em; }
+.seatmap__label--sold { fill: var(--ink-dim); paint-order: stroke; stroke: var(--stock); stroke-width: 3px; }
+.seatmap__seat { fill: #fff; stroke: var(--ink); stroke-width: 1; }
+
+/* ---- Moment 4: the plan, boarding-pass rows ---- */
+.ladder { list-style: none; display: grid; gap: 6px; }
+.ladder__step {
+  display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: stretch;
+  border: 1px solid var(--rule-strong); background: var(--ground);
+  transition: background 300ms, color 300ms, border-color 300ms;
+}
+.ladder__badge {
+  display: grid; place-items: center; border-right: 1px dashed var(--rule-strong);
+  font-weight: 800; font-stretch: 62%; font-size: 38px; line-height: 1;
+  transition: background 300ms, color 300ms;
+}
+.ladder__body { display: flex; flex-direction: column; gap: 3px; padding: 11px 12px 10px; min-width: 0; }
+.ladder__body strong { align-self: flex-start; position: relative; font-weight: 700; font-stretch: 88%; font-size: 18px; line-height: 1.12; letter-spacing: -0.01em; }
+.ladder__body span { color: var(--type-dim); font-size: 10px; }
+.ladder__body .btn-quiet { font-size: 10px; }
+.ladder__tag { align-self: center; margin-right: 12px; padding: 4px 7px; border: 1px solid currentColor; font-size: 9.5px; white-space: nowrap; }
+.ladder__step[data-state="on"] { background: var(--stock); color: var(--ink); border-color: var(--stock); }
+.ladder__step[data-state="on"] .ladder__badge { background: var(--accent); color: #fff; border-right-color: var(--accent); }
+.ladder__step[data-state="on"] .ladder__body span { color: var(--ink-dim); }
+.ladder__step[data-state="on"] .ladder__body .btn-quiet { color: var(--ink-dim); text-decoration-color: var(--stock-rule); }
+.ladder__step[data-state="on"] .ladder__tag { background: var(--ink); color: var(--stock); border-color: var(--ink); }
+.ladder__step[data-state="sold"] {
+  color: var(--type-dim); border-color: var(--rule);
+  background: repeating-linear-gradient(135deg, #0000 0 6px, var(--ground-raised) 6px 7px);
+}
+.ladder__step[data-state="sold"] .ladder__badge { border-right-color: var(--rule); }
+.ladder__step[data-state="sold"] .ladder__body strong::after {
+  content: ""; position: absolute; left: -3px; right: -3px; top: 52%; height: 2px; background: var(--type);
+  transform-origin: 0 50%; animation: strike 320ms var(--ease) both;
+}
+@keyframes strike { from { transform: scaleX(0); } }
+
+/* ---- Moment 5: the plan unfolds ---- */
+.reveal { --panel-h: 86px; --tilt: 26deg; --wait: 0ms; position: relative; z-index: 1; margin: -12px 0 0; min-height: calc(var(--panel-h) * 3 - 14px); perspective: 1000px; perspective-origin: 50% 0%; }
+.reveal__fold {
+  position: relative; height: calc(var(--panel-h) * 0.9);
+  transform-style: preserve-3d; transform-origin: 50% 100%;
+  transition: height 560ms var(--ease) var(--wait), transform 560ms var(--ease) calc(var(--wait) + 60ms);
+}
+.reveal__panel {
+  position: relative; height: var(--panel-h); transform-origin: 50% 0; transform-style: preserve-3d;
+  transition: transform 560ms var(--ease) var(--wait);
+  transform: rotateX(72deg);
+}
+.reveal__panel > .reveal__panel { position: absolute; top: 100%; left: 0; right: 0; transform: rotateX(-144deg); }
+.reveal__panel > .reveal__panel > .reveal__panel { transform: rotateX(144deg); }
+.reveal__slice { position: absolute; inset: 0; overflow: hidden; background: var(--stock); }
+.reveal__slice > * { position: absolute; left: 0; top: 0; width: 100%; height: calc(var(--panel-h) * 3); }
+.reveal__panel > .reveal__panel > .reveal__slice > * { top: calc(var(--panel-h) * -1); }
+.reveal__panel > .reveal__panel > .reveal__panel > .reveal__slice > * { top: calc(var(--panel-h) * -2); }
+/* the face turned away from the light is a flat tone darker; open, only the crease stays */
+.reveal__slice::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--ink); opacity: 0; border-top: 0 solid var(--ink); transition: opacity 560ms; }
+.reveal__panel > .reveal__panel > .reveal__slice::after { opacity: 0.34; }
+.reveal__panel > .reveal__panel > .reveal__panel > .reveal__slice::after { opacity: 0.08; }
+.reveal__panel > .reveal__panel > .reveal__slice { box-shadow: inset 0 1px 0 var(--stock-rule); }
+.reveal[data-open="true"] .reveal__fold { height: calc(var(--panel-h) * 3 - 14px); transform: rotateX(var(--tilt)); }
+.reveal[data-open="true"] .reveal__panel { transform: none; }
+.reveal[data-open="true"] .reveal__slice::after { opacity: 0; }
+.reveal[data-open="true"] .reveal__panel > .reveal__panel > .reveal__slice::after { opacity: 0.05; }
+
+/* The plan keeps its place from the start (nothing jumps when it opens), and the one action
+   of this turn stays in reach at the bottom of the screen. */
+.sheet:has(.reveal) { gap: 14px; }
+.sheet:has(.reveal) .actions { position: sticky; bottom: -24px; z-index: 3; margin: -8px 0; padding: 8px 0 24px; background: var(--ground); }
+.sheet:has(.reveal) .hold { position: sticky; bottom: 62px; z-index: 3; background: var(--ground); padding-bottom: 6px; }
+.sheet:has(.reveal) .actions + .metric { margin-top: -18px; }
+
+/* While the "it's your turn" banner is still down, the plan waits for it to lift. */
+.feed:has(.interrupt) .reveal { --wait: 700ms; }
+
+/* flags that stand up from the plan once it lies flat */
+.reveal__pop { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.reveal__pin {
+  position: absolute; transform-origin: 50% 100%;
+  min-width: 22px; height: 24px; padding: 0 4px; display: grid; place-items: center;
+  font-family: var(--grotesk); font-weight: 800; font-stretch: 75%; font-size: 14px; letter-spacing: 0; line-height: 1; color: var(--ink);
+  background: #fff; box-shadow: 0 0 0 1.5px var(--ink);
+  transform: translate(-50%, -100%) rotateX(86deg) scale(0.3); opacity: 0;
+  transition: transform 420ms var(--ease), opacity 200ms;
+}
+.reveal__pin::after { content: ""; position: absolute; left: calc(50% - 0.75px); top: 100%; width: 1.5px; height: 9px; background: var(--ink); }
+.reveal__pin--stage { height: 20px; padding: 0 12px; background: var(--ink); color: var(--stock); box-shadow: none; font-family: var(--mono); font-weight: 500; font-size: 9.5px; letter-spacing: 0.3em; }
+.reveal__pin--stage::after { display: none; }
+.reveal[data-open="true"] .reveal__pin { transform: translate(-50%, calc(-100% - 9px)) rotateX(calc(var(--tilt) * -1)) scale(1); opacity: 1; transition-delay: calc(var(--wait) + 600ms); }
+.reveal[data-open="true"] .reveal__pin--stage { transform: translate(-50%, -100%) rotateX(calc(var(--tilt) * -1)) scale(1); transition-delay: calc(var(--wait) + 520ms); }
+.reveal[data-open="true"] .reveal__pin:nth-child(3) { transition-delay: calc(var(--wait) + 680ms); }
+.reveal[data-open="true"] .reveal__pin:nth-child(4) { transition-delay: calc(var(--wait) + 760ms); }
+
+/* ---- The hold timer: live, so cobalt ---- */
+.hold { --left: 100%; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px 12px; padding-top: 11px; border-top: 1px solid var(--rule-strong); }
+.hold__label { display: flex; align-items: center; gap: 7px; padding-bottom: 2px; color: var(--type); }
+.hold__label::before { content: ""; width: 7px; height: 7px; background: var(--accent); animation: blink 1.6s steps(1) infinite; }
+.hold__time { font-weight: 800; font-stretch: 62%; font-size: 54px; line-height: 0.8; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.hold__bar { grid-column: 1 / -1; height: 6px; background: linear-gradient(90deg, var(--accent) 0 var(--left), var(--rule) var(--left)); }
+
+.metric { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0 2px; border-top: 1.5px solid var(--type); color: var(--type); }
+.metric strong { font-family: var(--grotesk); font-weight: 800; font-stretch: 62%; font-size: 60px; line-height: 0.85; letter-spacing: -0.01em; text-transform: none; white-space: nowrap; }
+
+/* ---- It's your turn: a cobalt banner drops from the top and stays ---- */
+.interrupt {
+  position: sticky; top: -20px; z-index: 6; flex: none;
+  margin: -20px -20px 0; padding: 16px 20px 20px;
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--accent); color: #fff; border-bottom: 4px solid var(--type);
+  animation: interrupt-in 460ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.interrupt::before { content: "Queue · now"; display: flex; align-items: center; color: #dfe3ff; }
+@keyframes interrupt-in { from { transform: translateY(-105%); } }
+.interrupt__title { font-weight: 800; font-stretch: 62%; font-size: 68px; line-height: 0.84; letter-spacing: -0.012em; text-transform: uppercase; }
+.interrupt__text { font-size: 15px; line-height: 1.35; font-weight: 500; }
+.interrupt .field { border-top-color: #ffffff66; }
+.interrupt .field__label { color: #fff; }
+.interrupt .chip { border-color: #ffffff99; color: #fff; }
+.interrupt .chip[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--ink); }
+
+/* ---- Error slip: paper ---- */
+.oops { background: var(--stock); color: var(--ink); border: 0; padding: 12px 12px 12px 14px; font-weight: 500; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.oops::before { content: "No answer"; grid-column: 1 / -1; color: var(--ink-dim); }
+.oops button { background: var(--ink); color: var(--stock); min-height: 44px; padding: 0 14px; font-stretch: 110%; text-transform: uppercase; letter-spacing: 0.05em; font-size: 12px; font-weight: 800; }
+
+/* Composer: paper when ready, cobalt stays with the turn's action. */
+.composer button { background: var(--type); color: var(--ink); }
+.composer input:focus { box-shadow: inset 0 2px 0 var(--type); }
+.composer input { caret-color: var(--type); }
+
+@media (max-width: 480px) {
+  .mast { height: 132px; padding-top: 16px; }
+  .mast__crane { width: 184px; top: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: 1ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
-    transition-delay: 0ms !important;
+    animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important; transition-delay: 0ms !important;
   }
 }
