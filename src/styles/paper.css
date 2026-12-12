@@ -1,0 +1,196 @@
+/* Sheets, text, the ticket, the composer and the small states. */
+
+/* ---- One sheet per AI turn ---- */
+.sheet {
+  position: relative;
+  background: var(--paper);
+  padding: 22px 18px 20px;
+  display: flex; flex-direction: column; gap: 16px;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 #fff, var(--shadow-sheet);
+  transform-origin: 50% 0;
+  animation: sheet-in var(--fold-ms) var(--fold-ease) both;
+}
+/* It arrives folded over its top edge and opens towards you. */
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(-6px) rotateX(-68deg); }
+  45% { opacity: 1; }
+}
+/* The dog-ear: hides the corner (and its shadow) with the screen colour, then lays the flap on top. */
+.sheet__fold {
+  position: absolute; top: -1px; right: -7px; width: 33px; height: 33px; pointer-events: none;
+  background: var(--screen);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 26px 27px);
+}
+.sheet__fold::after { content: none; }
+.sheet::before {
+  content: ""; position: absolute; top: 0; right: 0; width: 26px; height: 26px; z-index: 1; pointer-events: none;
+  background: linear-gradient(225deg, transparent 50%, #f3d0d3 50%, #fbe6e4 62%, #fff6f3 100%);
+  box-shadow: -2px 2px 0 -0.5px rgba(214, 110, 140, 0.22);
+}
+
+/* ---- Text ---- */
+.say { font-size: 15px; line-height: 1.5; color: var(--ink); }
+.say--lead { font-family: var(--mincho); font-weight: 700; font-size: 23px; line-height: 1.28; letter-spacing: -0.005em; text-wrap: balance; padding-right: 14px; }
+.say--note { font-size: 12.5px; color: var(--ink-soft); }
+
+.field { display: flex; flex-direction: column; gap: 10px; }
+.field__label {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-soft);
+}
+.field__hint { font-weight: 500; letter-spacing: 0.02em; text-transform: none; color: var(--ink-faint); }
+.field + .field, .say + .field { padding-top: 16px; border-top: 1.5px dashed var(--blush-200); }
+
+.metric { font-size: 12.5px; color: var(--ink-soft); text-align: center; }
+.metric strong { font-family: var(--mincho); font-size: 17px; color: var(--berry); margin-left: 4px; }
+
+/* ---- What the user said ---- */
+.wish {
+  position: relative; align-self: flex-end; max-width: 84%;
+  background: var(--pink-300); color: var(--ink);
+  padding: 11px 16px 12px 14px; font-size: 14px; line-height: 1.45;
+  border-radius: 3px; transform: rotate(0.7deg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 3px 4px 0 rgba(214, 110, 140, 0.45);
+  animation: wish-in 420ms var(--fold-ease) both;
+}
+.wish::after {
+  content: ""; position: absolute; right: -4px; bottom: -5px; width: 20px; height: 20px;
+  background: linear-gradient(315deg, var(--screen) 50%, var(--pink-400) 50%, #fcd3da);
+}
+@keyframes wish-in { from { opacity: 0; transform: translate(18px, 8px) rotate(3deg); } }
+
+/* ---- Answer arriving: the lines write themselves, no spinner ---- */
+.sheet--blank { min-height: 132px; gap: 13px; }
+.blank-line {
+  height: 11px; width: 78%; border-radius: 6px; transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--blush-200), var(--pink-300));
+  animation: write 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+}
+.blank-line:first-of-type { height: 20px; width: 64%; border-radius: 4px; }
+.blank-line:nth-of-type(3) { animation-delay: 0.22s; }
+.blank-line:nth-of-type(4) { animation-delay: 0.44s; }
+.blank-line:nth-of-type(5) { animation-delay: 0.66s; }
+.blank-line--mid { width: 58%; }
+.blank-line--short { width: 36%; }
+@keyframes write {
+  0% { transform: scaleX(0); opacity: 0.9; }
+  38%, 82% { transform: scaleX(1); opacity: 0.9; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* ---- Model error: one tap to try again ---- */
+.oops {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  background: var(--paper); padding: 13px 13px 13px 20px; font-size: 13px; line-height: 1.4;
+  border-radius: 3px;
+  box-shadow: inset 6px 0 0 var(--berry), var(--shadow-sheet);
+  animation: sheet-in var(--fold-ms) var(--fold-ease) both; transform-origin: 50% 0;
+}
+.oops button {
+  flex: none; background: transparent; color: var(--berry); border: 0; font-weight: 700; font-size: 13px;
+  padding: 10px 14px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--berry);
+}
+.oops button:active { background: var(--blush-100); }
+
+/* ---- Composer ---- */
+.composer {
+  flex: none; display: flex; gap: 10px; padding: 12px 14px 16px;
+  background: #fffaf7;
+  box-shadow: 0 -3px 0 rgba(214, 110, 140, 0.28), 0 -14px 18px -10px rgba(176, 70, 104, 0.25);
+  position: relative; z-index: 4;
+}
+.composer input {
+  flex: 1; min-width: 0; border: 0; outline: none;
+  background: var(--blush-100); padding: 13px 16px; font-size: 15px; border-radius: 14px;
+  /* a window cut into the paper */
+  box-shadow: inset 2px 3px 0 rgba(214, 110, 140, 0.3);
+}
+.composer input::placeholder { color: var(--ink-faint); }
+.composer input:focus-visible { box-shadow: inset 2px 3px 0 rgba(214, 110, 140, 0.3), 0 0 0 2.5px var(--lilac-deep); }
+.composer button {
+  border: 0; padding: 0 20px; border-radius: 14px; color: #fff;
+  font-family: var(--mincho); font-weight: 700; font-size: 16px;
+  background: linear-gradient(162deg, var(--berry-light) 0 52%, var(--berry) 52%);
+  box-shadow: 0 4px 0 var(--berry-deep);
+  transition: transform 120ms, box-shadow 120ms, filter 200ms;
+}
+.composer button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--berry-deep); }
+.composer button:disabled { filter: saturate(0.35) opacity(0.55); cursor: default; }
+
+/* ---- Moment 1: the queue ticket ---- */
+.stub {
+  position: relative; margin: 6px 2px 4px; transform: rotate(-0.9deg);
+  filter: drop-shadow(3px 4px 0 var(--edge)) drop-shadow(9px 13px 9px rgba(176, 70, 104, 0.22));
+  transform-origin: 12% 0;
+  animation: tear 760ms cubic-bezier(0.3, 0.9, 0.3, 1) both;
+}
+/* Pulled out of the roll, a tug, the rip, then it settles. */
+@keyframes tear {
+  0% { opacity: 0; transform: translateY(-30px); }
+  30% { opacity: 1; transform: translateY(-9px); }
+  48% { transform: translateY(-9px) rotate(-3.4deg); }
+  74% { transform: translateY(4px) rotate(1.3deg); }
+  100% { transform: rotate(-0.9deg); }
+}
+/* What stays on the roll: it lets go at the rip and is gone. */
+.stub__roll {
+  position: absolute; left: 0; right: 0; bottom: calc(100% - 7px); height: 22px; background: #fff1e6;
+  -webkit-mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 0 100% / 12px 7px repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 7px) no-repeat;
+  mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 0 100% / 12px 7px repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 7px) no-repeat;
+  animation: roll-off 760ms ease-out both;
+}
+@keyframes roll-off {
+  0%, 46% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-22px) rotate(2deg); }
+}
+.stub__paper {
+  /* the two half-moon notches at the perforation */
+  -webkit-mask: radial-gradient(circle 9px at calc(100% - 64px) 0, #0000 96%, #000), radial-gradient(circle 9px at calc(100% - 64px) 100%, #0000 96%, #000);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(circle 9px at calc(100% - 64px) 0, #0000 96%, #000), radial-gradient(circle 9px at calc(100% - 64px) 100%, #0000 96%, #000);
+  mask-composite: intersect;
+}
+.stub__sheet {
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px;
+  background: linear-gradient(180deg, #fff1e6, #ffe6d8);
+  /* torn top edge */
+  -webkit-mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 0 0 / 12px 7px repeat-x, linear-gradient(#000 0 0) 0 6.5px / 100% calc(100% - 6px) no-repeat;
+  mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 0 0 / 12px 7px repeat-x, linear-gradient(#000 0 0) 0 6.5px / 100% calc(100% - 6px) no-repeat;
+}
+.stub__body { padding: 22px 14px 14px 18px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.stub__event {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-soft);
+}
+.stub__date { color: var(--berry); white-space: nowrap; }
+.stub__label { margin-top: 10px; font-size: 11.5px; color: var(--ink-soft); }
+.stub__number {
+  font-family: var(--mincho); font-weight: 800; font-size: 60px; line-height: 0.98;
+  font-variant-numeric: tabular-nums lining-nums; letter-spacing: -0.02em; color: var(--ink);
+  transition: color 400ms;
+}
+.stub__no { font-size: 17px; letter-spacing: 0; margin-right: 7px; vertical-align: 1.45em; color: var(--berry); }
+.stub__meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; margin-top: 7px; color: var(--ink); }
+.stub__eta { font-family: var(--mincho); font-weight: 700; font-size: 15px; color: var(--berry); white-space: nowrap; }
+/* how much of the line is already behind you: a pleated strip */
+.stub__track {
+  height: 8px; margin-top: 9px; border-radius: 2px; --done: 0%;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.6) 0 1px, transparent 1px 8px),
+    linear-gradient(90deg, var(--berry) 0 var(--done), var(--blush-200) var(--done));
+  transition: --done 900ms;
+}
+.stub__tab {
+  position: relative; display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 8px; padding: 20px 0 12px;
+  color: #fff;
+  background: linear-gradient(200deg, var(--rose-500) 0 46%, var(--rose-600) 46%);
+  transition: background 400ms;
+}
+.stub__tab::before { content: ""; position: absolute; left: -1px; top: 15px; bottom: 9px; border-left: 2px dotted #fff; opacity: 0.95; }
+.stub__tab-text { writing-mode: vertical-rl; font-family: var(--mincho); font-weight: 700; font-size: 12.5px; letter-spacing: 0.34em; white-space: nowrap; }
+.stub__seal { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff8f4; transform: rotate(-10deg); }
+.stub__seal svg { width: 24px; height: 24px; }
+.stub[data-turn] .stub__number { color: var(--berry); }
+.stub[data-turn] .stub__tab { background: linear-gradient(200deg, var(--berry-light) 0 46%, var(--berry) 46%); }
+.stub__turn { font-family: var(--mincho); font-weight: 800; font-size: 17px; color: var(--berry); }

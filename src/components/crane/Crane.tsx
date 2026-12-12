@@ -3,6 +3,7 @@
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { Diorama } from "@/components/crane/Diorama";
 import { library } from "@/lib/library";
 import { demo, makeToolProvider } from "@/lib/tool-provider";
 
@@ -138,12 +139,20 @@ export function Crane() {
     void send(text);
   };
 
+  // One more fold of the crane for every answer that has arrived.
+  const craneStage = Math.min(5, messages.filter((m) => m.role === "assistant" && m.content).length);
+
   return (
-    <main className="stage">
+    <Diorama craneStage={craneStage}>
       <div className="phone">
         <header className="phone__bar">
           <span className="brand">Crane</span>
           <span className="phone__event">Festival Lumen · Arena Dorsale</span>
+          <span className="pips" role="img" aria-label={`Your wish: fold ${craneStage} of 5`}>
+            {[1, 2, 3, 4, 5].map((i) => (
+              <i key={i} className="pip" data-on={i <= craneStage || undefined} />
+            ))}
+          </span>
         </header>
 
         <div className="feed">
@@ -168,6 +177,8 @@ export function Crane() {
               <section key={m.id} className="sheet sheet--blank" aria-label="Crane is answering">
                 <div className="sheet__fold" aria-hidden />
                 <div className="blank-line" />
+                <div className="blank-line" />
+                <div className="blank-line blank-line--mid" />
                 <div className="blank-line blank-line--short" />
               </section>
             ),
@@ -195,6 +206,6 @@ export function Crane() {
           </button>
         </form>
       </div>
-    </main>
+    </Diorama>
   );
 }

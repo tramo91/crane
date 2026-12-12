@@ -1,16 +1,143 @@
-/* Crane · paper styles. Day 1 base; the origami system comes on day 4. */
+/* ==========================================================================
+   Crane · paper diorama design system
+   --------------------------------------------------------------------------
+   A shadow box of pastel pink paper. One light, top left, for everything:
+   faces towards it are lighter, shadows fall down and to the right.
+   Origami (facets, folds, 3D) is kept for the scenery, the crane, the ticket
+   and the reveal. Inside a sheet the controls are flat and calm, and every
+   turn has ONE .btn-primary.
+
+   Files: styles/diorama.css (scene, phone, feed) · styles/paper.css (sheet,
+   text, ticket, composer, states) · styles/controls.css (moment 2 controls,
+   buttons) · styles/moments.css (decoder, seat map, ladder, reveal, interrupt)
+
+   CLASS LIST (class → what it is → expected markup)
+
+   Frame
+   .stage.diorama     scene root, rendered by <Diorama craneStage>. Wraps the phone.
+   .phone             phone frame on desktop, full screen under 480px.
+                      <div.phone> <header.phone__bar> <div.feed> <form.composer>
+   .phone__bar        <span.brand>Crane</span> <span.phone__event> <span.pips>
+   .pips / .pip       fold counter, five diamonds. <span.pips><i.pip data-on>…
+   .feed              scrolling column of turns (gap, perspective for unfolding)
+   .wish              what the user said, a pink slip on the right. <p.wish>
+   .composer          <form.composer><input><button>Fold</button></form>
+
+   Sheet and text
+   .sheet             ONE sheet per AI turn. <section.sheet><div.sheet__fold aria-hidden/>…
+   .sheet--blank      answer arriving: lines write themselves in, no spinner.
+                      <section.sheet.sheet--blank><div.sheet__fold/><div.blank-line/> ×3
+                      (.blank-line--short, .blank-line--mid for widths)
+   .say               body text. .say--lead the one question (Mincho). .say--note small print.
+   .field             a labelled group of controls. <div.field><div.field__label>Who is coming
+                      <span.field__hint>tap in order</span></div> …control… </div>
+   .oops              model error slip. <div.oops role=alert><p>…</p><button>Try again</button>
+   .metric            proof line. <p.metric>From your turn to your seats <strong>9 s</strong></p>
+
+   Moment 1
+   .stub              the queue ticket, see TicketStub.tsx. data-turn when it is your turn.
+
+   Moment 2
+   .chips             wrap of chips. <div.chips role=group>
+   .chip              <button.chip aria-pressed="true|false">2 adults</button>
+                      pressed = folded rose paper. .chip--add for "+ child" style options.
+   .range             budget slider. <div.range style="--fill:45%">
+                        <div.range__value><small>up to</small>€90</div>
+                        <input type=range min max value>
+                        <div.range__scale><span>€40</span><span>€150</span></div></div>
+                      --fill = (value-min)/(max-min) as a percentage, set it on change.
+   .rank              priorities tapped in order. <div.rank role=group>
+                        <button.chip aria-pressed=true><span.rank__badge>1</span>Stage view</button>
+                        <button.chip aria-pressed=false><span.rank__badge/>Price</button>
+                      empty badge = dashed ring waiting for a number.
+   .btn-primary       THE action of the turn, full width. <button.btn-primary>
+   .btn-quiet         secondary, text only. <button.btn-quiet>
+   .actions           stack for the two. <div.actions><button.btn-primary/><button.btn-quiet/>
+
+   Moment 3
+   .decoder           <table.decoder><thead><tr><th>…</thead><tbody>
+                        <tr aria-selected="true"> = highlighted row
+                        <td><strong>Type</strong><small>where</small></td> … <td.decoder__price>89</td>
+   .seatmap           flat map. <svg.seatmap viewBox> with
+                        <path.seatmap__sector> ×12 (.is-on highlighted, .is-sold struck out),
+                        <rect.seatmap__stage>, <text.seatmap__label>, <text.seatmap__label--on>
+
+   Moment 4
+   .ladder            <ol.ladder><li.ladder__step data-state="on|sold|"(empty)>
+                        <span.ladder__badge>A</span>
+                        <div.ladder__body><strong>Tribuna Gold</strong><span>2 together · up to €89</span></div>
+                        <span.ladder__tag>sold out</span>   (optional)
+                      steps climb to the right like stairs. sold = struck through live.
+
+   Moment 5
+   .reveal            the accordion sheet. <div.reveal data-open="true|false">
+                        <div.reveal__fold>
+                          <div.reveal__panel><div.reveal__slice>MAP</div>
+                            <div.reveal__panel><div.reveal__slice>MAP</div>
+                              <div.reveal__panel><div.reveal__slice>MAP</div></div></div></div>
+                          <div.reveal__pop>
+                            <span.reveal__pin style="left:..%;top:..%">14</span> …
+                          </div>
+                        </div></div>
+                      The three panels are NESTED (each hinges on the one above) and
+                      each slice holds the SAME map; CSS shows a third of it per panel.
+                      --panel-h sets the height of one panel. Pins stand up after the unfold.
+   .hold              <div.hold style="--left:96%"><span.hold__label>Seats held for you</span>
+                        <span.hold__time>7:42</span><span.hold__bar/></div>
+
+   Critical state
+   .interrupt         "It's your turn" sheet, drops from the top of the feed and sticks.
+                      <div.interrupt role=alert><strong.interrupt__title>It's your turn</strong>
+                        <p.interrupt__text>…</p> (optional .chips inside) </div>
+
+   Crane
+   <OrigamiCrane stage={0..5} size tone="paper|rose" still turn />
+   ========================================================================== */
+
+@import "../styles/diorama.css";
+@import "../styles/paper.css";
+@import "../styles/controls.css";
+@import "../styles/moments.css";
+
 :root {
-  --indigo: #1d2b4f;
-  --indigo-deep: #131d38;
-  --paper: #f4eee2;
-  --paper-shade: #e6ddcb;
-  --paper-dark: #d4c8b0;
-  --ink: #1b1a18;
-  --ink-soft: #5d574c;
-  --vermilion: #d23a22;
-  --shadow: 6px 6px 0 rgba(10, 14, 30, 0.55);
-  --mincho: var(--font-mincho), "Shippori Mincho", serif;
+  /* paper */
+  --paper: #fffdf9;
+  --paper-shade: #fbeeea;
+  --paper-fold: #f6dcdc;
+  --screen: #fff3f0;
+  /* pinks, light to deep */
+  --blush-100: #ffecea;
+  --blush-200: #ffdde0;
+  --pink-300: #fbc4cd;
+  --pink-400: #f5a5b6;
+  --rose-500: #ea839c;
+  --rose-600: #d9607f;
+  /* the hanko red of this world: one accent, for the one action and for your seats */
+  --berry: #cf2f55;
+  --berry-light: #df4b6d;
+  --berry-deep: #a31d41;
+  /* friends */
+  --peach: #ffd9c2;
+  --lilac: #d9c4ec;
+  --lilac-deep: #9a7cc4;
+  --mint: #bfe5d3;
+  --mint-deep: #3f8f72;
+  /* ink */
+  --ink: #45243a;
+  --ink-soft: #84596d;
+  --ink-faint: #b993a3;
+
+  --edge: rgba(214, 110, 140, 0.42);
+  --cast: rgba(176, 70, 104, 0.3);
+  --shadow-sheet: 3px 4px 0 var(--edge), 12px 16px 22px -10px var(--cast);
+  --shadow-press: 2px 3px 0 var(--rose-600);
+
+  --mincho: var(--font-mincho), "Shippori Mincho", "Hiragino Mincho ProN", Georgia, serif;
   --gothic: var(--font-gothic), "Zen Kaku Gothic New", system-ui, sans-serif;
+
+  --fold-ms: 520ms;
+  --fold-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .22 0 0 0 0 .32 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -18,111 +145,20 @@ html, body { height: 100%; }
 body {
   font-family: var(--gothic);
   color: var(--ink);
-  background: radial-gradient(circle at 30% 20%, #26375f 0, var(--indigo) 45%, var(--indigo-deep) 100%);
+  background: linear-gradient(180deg, #fff0ea 0%, #ffe1e2 46%, #fbc9d3 100%) fixed;
   -webkit-font-smoothing: antialiased;
-}
-button, input { font: inherit; color: inherit; }
-
-/* Phone frame on desktop, full screen on a phone. */
-.stage { min-height: 100%; display: grid; place-items: center; padding: 24px; }
-.phone {
-  width: 390px; height: min(844px, calc(100vh - 48px));
-  display: flex; flex-direction: column;
-  background: var(--indigo);
-  border: 10px solid #0b1022; border-radius: 44px;
-  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45);
   overflow: hidden;
 }
-@media (max-width: 480px) {
-  .stage { padding: 0; }
-  .phone { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
-}
-.phone__bar {
-  display: flex; align-items: baseline; justify-content: space-between;
-  padding: 18px 22px 10px; color: var(--paper);
-}
-.brand { font-family: var(--mincho); font-weight: 800; font-size: 22px; letter-spacing: 0.02em; }
-.phone__event { font-size: 12px; opacity: 0.7; }
-
-.feed { flex: 1; overflow-y: auto; padding: 8px 18px 20px; display: flex; flex-direction: column; gap: 18px; }
-
-/* What the user said: a small handwritten-looking slip, right aligned. */
-.wish {
-  align-self: flex-end; max-width: 85%;
-  background: rgba(244, 238, 226, 0.12); color: var(--paper);
-  padding: 10px 14px; border-radius: 4px; font-size: 14px; line-height: 1.45;
-}
-
-/* One sheet of paper per AI turn: folded corner, hard shadow, no blur. */
-.sheet {
-  position: relative; background: var(--paper);
-  padding: 20px 18px 18px; display: flex; flex-direction: column; gap: 14px;
-  box-shadow: var(--shadow);
-  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
-  animation: sheet-in 420ms cubic-bezier(.2,.8,.2,1) both;
-}
-.sheet__fold {
-  position: absolute; top: 0; right: 0; width: 22px; height: 22px;
-  background: linear-gradient(225deg, transparent 50%, var(--paper-dark) 50%);
-}
-@keyframes sheet-in { from { opacity: 0; transform: translateY(10px) rotate(-0.6deg); } }
-
-.sheet--blank { min-height: 120px; }
-.blank-line { height: 12px; width: 70%; background: var(--paper-shade); animation: breathe 1.2s ease-in-out infinite alternate; }
-.blank-line--short { width: 40%; }
-@keyframes breathe { from { opacity: 0.45; } to { opacity: 1; } }
-
-.say { font-size: 15px; line-height: 1.5; }
-.say--lead { font-family: var(--mincho); font-weight: 700; font-size: 21px; line-height: 1.3; }
-.say--note { font-size: 12px; color: var(--ink-soft); }
-
-/* Ticket stub: torn off with a little rip when it first appears. */
-.stub {
-  display: grid; grid-template-columns: 1fr auto auto;
-  background: #fbf7ee; border: 1.5px solid var(--ink);
-  animation: tear 600ms cubic-bezier(.3,1.4,.4,1) both;
-  transform-origin: 100% 50%;
-}
-@keyframes tear {
-  0% { opacity: 0; transform: translateX(-24px) rotate(-4deg); }
-  60% { opacity: 1; transform: translateX(4px) rotate(1.2deg); }
-  100% { transform: none; }
-}
-.stub__body { padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.stub__event { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
-.stub__label { margin-top: 6px; font-size: 11px; color: var(--ink-soft); }
-.stub__number {
-  font-family: var(--mincho); font-weight: 800; font-size: 52px; line-height: 1;
-  font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
-}
-.stub__no { font-size: 18px; margin-right: 6px; vertical-align: 0.9em; color: var(--vermilion); }
-.stub__meta { display: flex; justify-content: space-between; font-size: 13px; margin-top: 4px; }
-.stub__eta { color: var(--vermilion); font-weight: 700; }
-.stub__perforation {
-  width: 0; border-left: 2px dashed var(--ink); margin: 8px 0;
-}
-.stub__tab {
-  writing-mode: vertical-rl; display: grid; place-items: center;
-  padding: 0 10px; font-family: var(--mincho); font-size: 13px; letter-spacing: 0.3em;
-  background: var(--vermilion); color: var(--paper);
-}
-.stub[data-turn] .stub__number { color: var(--vermilion); }
-
-.oops { background: var(--paper); border-left: 4px solid var(--vermilion); padding: 12px 14px; font-size: 13px; display: flex; gap: 10px; align-items: center; justify-content: space-between; box-shadow: var(--shadow); }
-.oops button { background: var(--ink); color: var(--paper); border: 0; padding: 8px 12px; cursor: pointer; }
-
-.composer { display: flex; gap: 8px; padding: 12px 14px 18px; background: var(--indigo-deep); }
-.composer input {
-  flex: 1; min-width: 0; background: var(--paper); border: 0; padding: 12px 14px; font-size: 15px;
-  outline: none; box-shadow: inset 0 0 0 1.5px transparent;
-}
-.composer input:focus { box-shadow: inset 0 0 0 2px var(--vermilion); }
-.composer button {
-  background: var(--vermilion); color: var(--paper); border: 0; padding: 0 18px;
-  font-family: var(--mincho); font-weight: 700; cursor: pointer;
-}
-.composer button:disabled { opacity: 0.45; cursor: default; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2.5px solid var(--lilac-deep); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .stub { animation: none; }
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
 }
