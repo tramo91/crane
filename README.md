@@ -2,9 +2,15 @@
 
 **The ticket queue that works for you.** Tell the AI what you want while you wait; when it's your turn, the page unfolds to the best seats still left for you.
 
-Built for the OpenUI buildathon (Application track) with [OpenUI](https://www.openui.com). Every answer from the model is OpenUI Lang, drawn by the OpenUI React renderer with Crane's own paper components. Live data (your place in line) comes from `Query()` calls the renderer refreshes by itself, without asking the model again.
+<p align="center"><img src="docs/crane-turn.gif" width="360" alt="It's your turn: plan A is sold out and struck through, plan B's two seats are held on the arena plan with an 8-minute timer"></p>
 
-> Work in progress. The event (Festival Lumen at Arena Dorsale) and all prices are invented; there is no real ticketing, payment or account.
+Built for the OpenUI buildathon (Application track) with [OpenUI](https://www.openui.com). Every answer from the model is OpenUI Lang, drawn by the OpenUI React renderer with Crane's own components. Live data (your place in line, ticket types, what's left at your turn) comes from `Query()` and `Mutation()` calls the renderer runs by itself, without asking the model again.
+
+**Why it's useful:** ticket queues waste 15 minutes, then you face a list of opaque ticket types, half sold out, while your session expires. Crane turns the wait into decisions: who's coming, budget, what matters, a plan A/B/C. At your turn the best plan still available is already on the map. Your wish stays saved for the next drop.
+
+**What the model draws** (it picks the component, you tap instead of typing): a live queue ticket · who's coming / budget / priorities controls prefilled from one sentence · a ticket-type decoder lit on the arena plan · a plan A/B/C ladder · the turn reveal with held seats and a timer. Mention that grandma walks slowly and it switches to the step-free platform by the exit.
+
+> The event (Festival Lumen at Arena Dorsale) and all prices are invented. The event (Festival Lumen at Arena Dorsale) and all prices are invented; there is no real ticketing, payment or account.
 
 ## Run it
 
