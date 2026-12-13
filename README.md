@@ -2,6 +2,8 @@
 
 **The ticket queue that works for you.** Tell the AI what you want while you wait; when it's your turn, the page unfolds to the best seats still left for you.
 
+**Try it:** https://crane-smoky.vercel.app
+
 <p align="center"><img src="docs/crane-turn.gif" width="360" alt="It's your turn: plan A is sold out and struck through, plan B's two seats are held on the arena plan with an 8-minute timer"></p>
 
 Built for the OpenUI buildathon (Application track) with [OpenUI](https://www.openui.com). Every answer from the model is OpenUI Lang, drawn by the OpenUI React renderer with Crane's own components. Live data (your place in line, ticket types, what's left at your turn) comes from `Query()` and `Mutation()` calls the renderer runs by itself, without asking the model again.
