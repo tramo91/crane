@@ -441,6 +441,17 @@ export function TurnRevealView({ result, take, receipt }: { result?: unknown; ta
   const mm = Math.floor(leftMs / 60000);
   const ss = Math.floor((leftMs % 60000) / 1000);
 
+  // The seats are taken: tell the frame, so the crane can fold itself back and fly (Crane.tsx listens).
+  const takenSeats = held && isTaken ? seatText(held) : null;
+  const takenName = held?.name ?? typeById(held?.typeId)?.name ?? "";
+  const takenTotal = held?.total;
+  useEffect(() => {
+    if (!takenSeats) return;
+    window.dispatchEvent(
+      new CustomEvent("crane:taken", { detail: { seats: takenSeats, name: takenName, total: takenTotal, ref: receiptRef ?? null, elapsed } }),
+    );
+  }, [takenSeats, takenName, takenTotal, receiptRef, elapsed]);
+
   const takeThem = async () => {
     setBusy(true);
     try {

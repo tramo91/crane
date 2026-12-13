@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
  * after that pulls the wings further down until it is in full flight.
  */
 
-type P3 = [number, number, number];
+export type P3 = [number, number, number];
 
 const mix = (a: P3, b: P3, k: number): P3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -25,9 +25,10 @@ const TRIANGLES = [
 ].map((t) => t.split(" "));
 
 /** The mesh at fold k (0 = just started, 1 = finished). x = towards the head, y = up, z = towards the near wing. */
-function mesh(k: number): P3[][] {
+export function mesh(k: number, wing?: number): P3[][] {
   const head = clamp01(k * 5); // the head folds with the first answer
-  const open = 0.3 + 0.7 * clamp01(k); // the wings come down a little with every answer
+  // wing (optional) overrides how far the wings are down: 0 = up together, 1 = flight, a little past 1 = downstroke
+  const open = wing ?? 0.3 + 0.7 * clamp01(k); // the wings come down a little with every answer
   const spine: Record<string, P3> = {
     C: [0, 0.27, 0],
     F: [0.46, -0.02, 0],
@@ -69,7 +70,7 @@ const TONES: [number, number[]][] = [
 const LIGHT: P3 = [-0.45, 0.75, 0.5];
 const LIGHT_LEN = Math.hypot(...LIGHT);
 
-function tone(t: number) {
+export function tone(t: number) {
   const x = clamp01(t);
   for (let i = 1; i < TONES.length; i++) {
     const [t0, c0] = TONES[i - 1];
@@ -115,7 +116,33 @@ function fold(faces: P3[][], yaw: number, pitch: number, lift = 0) {
   return { paper, shadow: faces.map((face) => face.map(cast).map(at).join(" ")) };
 }
 
-const REST = { yaw: 0.46, pitch: 0.56 };
+export const REST = { yaw: 0.46, pitch: 0.56 };
+
+/** The same projection as fold(), unsorted and in mesh units, for FoldCrane which draws the faces itself. */
+export function shade(faces: P3[][], yaw: number, pitch: number) {
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const turn = ([x, y, z]: P3): P3 => {
+    const x1 = x * cy + z * sy;
+    const z1 = -x * sy + z * cy;
+    return [x1, y * cp - z1 * sp, y * sp + z1 * cp];
+  };
+  return faces.map((face) => {
+    const [a, b, c] = face.map(turn);
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const len = (Math.hypot(n[0], n[1], n[2]) || 1) * (n[2] < 0 ? -1 : 1);
+    const lit = Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / (len * LIGHT_LEN));
+    const shadow = face.map(([x, y, z]) => {
+      const k = (y - GROUND) / SUN[1];
+      return turn([x - SUN[0] * k, GROUND, z - SUN[2] * k]);
+    });
+    return { pts: [a, b, c], depth: a[2] + b[2] + c[2], lit: 0.1 + 0.84 * lit, shadow };
+  });
+}
 
 type Folded = ReturnType<typeof fold>;
 

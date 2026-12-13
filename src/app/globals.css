@@ -15,7 +15,27 @@
 
    CLASS LIST (class → what it is → expected markup)
 
-   Frame (Frame.tsx)
+   Folds: the app shell (Crane.tsx + FoldCrane.tsx). The crane is the stage.
+   .stage             page root. <main.stage><aside.board/><div.phone.phone--folds/><svg.foldcrane/></main>
+   .foldcrane         ONE fixed svg over the page: all the pink paper. Folded crane in the middle of the
+                      phone -> unfolds into the band (.fold-band) -> at the end folds back and flies to
+                      .board__name (desktop) or up and out (phone). Never put content in it.
+   .phone--folds      data-outro="none|closing|flying|done", data-fresh on the first screen.
+   .mast--folds       <header.mast.mast--folds><div.mast__row><span.brand/><span.mast__event/></div>
+                      <nav.segnav/> <div.fold-band/></header>
+   .segnav            the five segments (Queue, Wish, Tickets, Plan, Seats).
+                      <button.segnav__item data-state="next|open|done"><span.segnav__name><b>2</b>Wish</span>
+                      <span.segnav__note>3 ppl · €90</span></button>  (note = what was decided, shown above the name)
+   .fold-band         empty strip; FoldCrane lays the unfolded paper on it. Its lower edge is the hinge.
+   .folds             the room under the band (perspective). Holds every .fold-panel, the .interrupt, .folds__wait.
+   .fold-panel        one per segment, ALL mounted (Renderer state survives), data-open="true" on one.
+                      <section.fold-panel data-open inert><div.feed> (.review) .wish .sheet … </div></section>
+                      Shut = hinged away at the top edge, 420ms; open = 620ms after the old one has shut.
+   .review            top of a segment opened again. <div.review><span.review__what>Fold 2 of 5<b>…</b></span>
+                      <button.btn-quiet>Back to plan</button></div>
+   .receipt           the printed slip left after the flight. <dl.receipt><div.receipt__seats><dt/><dd/></div> <div>×4
+
+   Frame (Frame.tsx, used by /preview only; Board is shared)
    .stage             page root. <main.stage><aside.board/><div.phone/></main>
    .board             desktop signage column (hidden under 960px): .board__kicker, .board__name,
                       .board__line, dl.board__facts, .board__foot
@@ -501,8 +521,9 @@ span.chip .rank__badge { width: 16px; height: 16px; font-size: 11px; }
 .sheet:has(.reveal) .hold { position: sticky; bottom: 62px; z-index: 3; background: var(--ground); padding-bottom: 6px; }
 .sheet:has(.reveal) .actions + .metric { margin-top: -18px; }
 
-/* While the "it's your turn" banner is still down, the plan waits for it to lift. */
-.feed:has(.interrupt) .reveal { --wait: 700ms; }
+/* The plan waits for its segment to open, and for the "it's your turn" banner to lift. */
+.fold-panel .reveal { --wait: 620ms; }
+.folds:has(.interrupt) .reveal { --wait: 1100ms; }
 
 /* flags that stand up from the plan once it lies flat */
 .reveal__pop { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
@@ -570,3 +591,88 @@ span.chip .rank__badge { width: 16px; height: 16px; font-size: 11px; }
     transition-duration: 1ms !important; transition-delay: 0ms !important;
   }
 }
+
+/* ==========================================================================
+   Folds: the crane is the stage (Crane.tsx + FoldCrane.tsx)
+   The pink paper is drawn by FoldCrane in one fixed SVG over the page; everything
+   below is the graphite furniture it folds around.
+   ========================================================================== */
+.foldcrane { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20; pointer-events: none; overflow: visible; }
+
+.phone--folds { position: relative; }
+.mast--folds { display: block; height: auto; padding: 18px 20px 0; border-bottom: 0; }
+.mast__row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.mast--folds .mast__event { margin: 0; }
+
+/* The five segments, named above the paper band. Tap one that is folded to open it again. */
+.segnav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 16px; }
+.segnav__item {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 44px; padding: 0 4px 7px 0; justify-content: flex-end;
+  background: none; border: 0; text-align: left; color: var(--type-dim);
+  transition: color 300ms;
+}
+.segnav__name, .segnav__note, .folds__wait, .review__what, .receipt dt {
+  font-family: var(--mono); font-size: 10px; line-height: 1.3; font-weight: 400; text-transform: uppercase; letter-spacing: 0.07em;
+}
+.segnav__name { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 9.5px; letter-spacing: 0.05em; }
+.segnav__name b { font-family: var(--grotesk); font-weight: 800; font-stretch: 62%; font-size: 17px; line-height: 1; letter-spacing: 0; }
+.segnav__note { order: -1; min-height: 13px; font-size: 9px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--type-dim); }
+.segnav__item[data-state="next"] { color: var(--rule-strong); cursor: default; }
+.segnav__item[data-state="done"] { color: #c9c8c4; }
+.segnav__item[data-state="open"] { color: var(--type); }
+.segnav__item[data-state="done"]:hover { color: var(--type); }
+.segnav__item[data-state="done"] .segnav__name { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 4px; }
+.segnav__item:disabled { cursor: default; }
+
+/* Where the unfolded paper lies. Its lower edge is the hinge every panel opens from. */
+.fold-band { height: 46px; transition: height 500ms var(--ease); }
+.phone--folds[data-outro="done"] .fold-band { height: 0; }
+.phone--folds[data-outro="done"] .mast--folds { border-bottom: 1px solid var(--rule); }
+
+/* The room under the band: one panel per segment, all mounted, one open. */
+.folds { position: relative; flex: 1; min-height: 0; overflow: hidden; perspective: 1300px; perspective-origin: 50% 0; }
+.fold-panel {
+  position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--ground);
+  transform-origin: 50% 0; transform: rotateX(-88deg); visibility: hidden; pointer-events: none;
+  transition: transform 420ms cubic-bezier(0.55, 0, 0.85, 0.35), visibility 0s 420ms;
+}
+.fold-panel::after {
+  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; background: #000; opacity: 0.6;
+  transition: opacity 420ms cubic-bezier(0.55, 0, 0.85, 0.35);
+}
+.fold-panel[data-open="true"] {
+  transform: none; visibility: visible; pointer-events: auto;
+  transition: transform 620ms cubic-bezier(0.2, 1.2, 0.3, 1) 440ms, visibility 0s 440ms;
+}
+.fold-panel[data-open="true"]::after { opacity: 0; transition: opacity 620ms var(--ease) 440ms; }
+.fold-panel > .feed { padding-top: 40px; }
+/* The very first panel waits for the crane to finish unfolding. */
+.phone--folds[data-fresh="true"] .fold-panel[data-open="true"] { transition-delay: 1250ms; }
+.phone--folds[data-fresh="true"] .fold-panel[data-open="true"]::after { transition-delay: 1250ms; }
+.fold-panel .sheet { animation: none; }
+.fold-panel .sheet ~ .sheet, .fold-panel .sheet--blank { animation: sheet-in 380ms var(--ease) both; }
+
+/* Before the first answer: the folded crane hovers here on its own. */
+.folds__wait { position: absolute; left: 0; right: 0; bottom: 34px; display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--type-dim); }
+.folds__wait::before { content: ""; width: 7px; height: 7px; background: var(--accent); animation: blink 1.6s steps(1) infinite; }
+
+/* The turn banner drops over whatever segment is open. */
+.folds > .interrupt { position: absolute; top: 0; left: 0; right: 0; margin: 0; padding-top: 34px; }
+
+/* A folded segment opened again. */
+.review { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; padding-bottom: 12px; border-bottom: 1.5px solid var(--type); }
+.review__what { display: flex; flex-direction: column; gap: 4px; color: var(--type-dim); min-width: 0; }
+.review__what b { font-family: var(--grotesk); font-weight: 700; font-stretch: 88%; font-size: 17px; line-height: 1.15; letter-spacing: -0.01em; text-transform: none; color: var(--type); }
+.review .btn-quiet { flex: none; min-height: 0; align-self: flex-end; white-space: nowrap; }
+
+/* The confirmation the crane leaves behind: a printed slip. */
+.receipt { display: grid; grid-template-columns: 1fr 1fr; background: var(--stock); color: var(--ink); }
+.receipt div { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px 11px; border-top: 1px solid var(--stock-rule); }
+.receipt div:nth-child(even) { border-right: 1px solid var(--stock-rule); }
+.receipt dt { color: var(--ink-dim); }
+.receipt dd { font-weight: 700; font-stretch: 88%; font-size: 18px; line-height: 1.15; letter-spacing: -0.01em; }
+.receipt .receipt__seats { grid-column: 1 / -1; border-top: 0; border-right: 0; border-bottom: 1.5px solid var(--ink); margin: 0 14px; padding: 12px 0 12px; }
+.receipt .receipt__seats + div, .receipt .receipt__seats + div + div { border-top: 0; }
+.receipt__seats dd { font-weight: 800; font-stretch: 62%; font-size: 34px; line-height: 0.95; letter-spacing: -0.01em; }
+/* After the flight the confirmation opens at once: there is nothing left to fold shut first. */
+.phone--folds[data-outro="done"] .fold-panel[data-open="true"], .phone--folds[data-outro="done"] .fold-panel[data-open="true"]::after { transition-delay: 80ms; }

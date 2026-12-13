@@ -17,25 +17,32 @@ type FrameProps = {
   long?: boolean;
 };
 
+/** The desktop signage column. */
+export function Board() {
+  return (
+    <aside className="board" aria-hidden>
+      <p className="board__kicker">Queue assistant</p>
+      <p className="board__name">Crane</p>
+      <p className="board__line">Your wish, folded while you wait.</p>
+      <dl className="board__facts">
+        {FACTS.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="board__foot">Built with OpenUI</p>
+    </aside>
+  );
+}
+
 /** Page shell: signage column on desktop, the phone with its masthead, then the feed. */
 export function Frame({ children, craneStage = 0, long }: FrameProps) {
   const stage = Math.max(0, Math.min(5, Math.round(craneStage)));
   return (
     <main className="stage">
-      <aside className="board" aria-hidden>
-        <p className="board__kicker">Queue assistant</p>
-        <p className="board__name">Crane</p>
-        <p className="board__line">Your wish, folded while you wait.</p>
-        <dl className="board__facts">
-          {FACTS.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="board__foot">Built with OpenUI</p>
-      </aside>
+      <Board />
 
       <div className={long ? "phone phone--long" : "phone"}>
         <header className="mast">
