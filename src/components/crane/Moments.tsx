@@ -160,10 +160,17 @@ export function TicketDecoderView({ types, value }: { types?: unknown; value?: u
 
   return (
     <>
-      <ArenaMap on={selected?.sectors ?? []} sold={soldSectors} />
+      <ArenaMap
+        on={selected?.sectors ?? []}
+        sold={soldSectors}
+        onPick={(sector) => {
+          const hit = rows.find((r) => (r.sectors ?? []).includes(sector) && r.status !== "sold");
+          if (hit) field.setValue(hit.id);
+        }}
+      />
       <div className="field">
         <div className="field__label">
-          Ticket types <span className="field__hint">tap one to see it</span>
+          Ticket types <span className="field__hint">tap the map or a row</span>
         </div>
         {rows.length ? (
           <table className="decoder">

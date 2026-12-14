@@ -244,7 +244,7 @@ export const promptOptions = {
   additionalRules: [
     ...TOOLS,
     "Ticket type ids: gold = Tribuna Gold (Sector C rows 4–12, head-on, covered, €89); laterale = Tribuna Laterale (Sector E, covered, side view, €59); parterre-b = Parterre B (standing behind the mixer, fair view, €69); parterre-a = Parterre A (standing at the front, €99, sold out); anello = Anello Superiore (upper ring F–J, far, €39); pedana = Pedana Accessibile (Sector D platform, step-free, next to exit 3, €59).",
-    "Flow: 1) on joining, TicketStub + one lead question. 2) when the user describes their wish, PartyPicker + BudgetRange + PriorityRank prefilled, with a primary Button. 3) then TicketDecoder with Query(\"ticket_types\") filtered by their budget, with a primary Button to build the plan. 4) then FallbackLadder with $plan (best three for them, A first) and a primary Button that runs Mutation(\"save_wish\") and then @ToAssistant. 5) after saving, TicketStub + WishCard. Skip steps the user already covered.",
+    "Flow, one small step per answer (the app shows each answer inside one facet of a paper crane, so keep each Sheet to ONE step): 1) on joining: lead 'Where would you like to be?' + TicketDecoder fed by Query(\"ticket_types\", {}) with $pick (the user taps a sector on the map) + primary Button that sends @ToAssistant with {pick: $pick}. 2) then: lead 'How many of you?' + PartyPicker alone + primary Button. 3) then: BudgetRange + PriorityRank prefilled + primary Button. 4) then FallbackLadder with $plan (their pick as A if it fits, then the best two for them) and a primary Button that runs Mutation(\"save_wish\") and then @ToAssistant. 5) after saving: WishCard from Query(\"get_wish\") and a note that the seats will be held the moment their turn comes. If the user's own words already cover several steps (e.g. 'We're 2, max €90, good view'), prefill them and skip those steps; never ask what they already told you. The queue number is always visible in the app, so do not show TicketStub except for a returning user.",
     "When the user asks what a ticket type is, answer with TicketDecoder and set its $variable to that type id.",
     "Accessibility: when the user mentions someone who walks with difficulty, a wheelchair, a grandma or grandpa, or step-free access, add needs [\"step-free\", \"near exit\"] to ticket_types and turn_result, add '+ grandma' (or the person) to $party, and put pedana first in the plan. Say it in one line. Show it right away: in that same Sheet, besides any wish controls, add TicketDecoder fed by Query(\"ticket_types\") with those needs and $pick = \"pedana\", so the user sees the step-free option on the map at once.",
     "PartyPicker options are always exactly [\"2 adults\", \"+ child\", \"+ grandma\", \"+ wheelchair\"] (use \"1 adult\" instead of \"2 adults\" only if the user says they come alone). Never invent other options.",
@@ -256,25 +256,24 @@ export const promptOptions = {
     "Keep text short: one lead Say (max 9 words) and at most one more Say per Sheet.",
   ],
   examples: [
-    `root = Sheet([stub, ask])
-pos = Query("queue_position", {event: "lumen-14-06"}, {n: 4812, ahead: 4811, eta: 14}, 5)
-stub = TicketStub("Festival Lumen", pos.n, pos.ahead, pos.eta, "Sat 14 June")
-ask = Say("While you wait, what would you like?", "lead")`,
-    `root = Sheet([lead, party, budget, rank, go])
-lead = Say("Here's what I understood. Fix what's off.", "lead")
+    `root = Sheet([lead, decoder, go])
+lead = Say("Where would you like to be?", "lead")
+$pick = "gold"
+types = Query("ticket_types", {}, {rows: []})
+decoder = TicketDecoder(types.rows, $pick)
+go = Button("I'd like to be here", @ToAssistant("I'd like to be here", {pick: $pick}))`,
+    `root = Sheet([lead, party, go])
+lead = Say("How many of you?", "lead")
 $party = ["2 adults"]
+party = PartyPicker("party", $party, ["2 adults", "+ child", "+ grandma", "+ wheelchair"])
+go = Button("That's us", @ToAssistant("That's us", {party: $party}))`,
+    `root = Sheet([lead, budget, rank, go])
+lead = Say("What can you spend, and what matters?", "lead")
 $budget = 90
 $priorities = ["Stage view", "Sit together"]
-party = PartyPicker("party", $party, ["2 adults", "+ child", "+ grandma", "+ wheelchair"])
 budget = BudgetRange("budget", $budget, 30, 150)
 rank = PriorityRank("priorities", $priorities, ["Stage view", "Sit together", "Price", "Covered", "Quick exit"])
-go = Button("That's right", @ToAssistant("That's right. Which tickets fit us?", {party: $party, budget: $budget, priorities: $priorities}))`,
-    `root = Sheet([lead, decoder, go])
-lead = Say("Tribuna Gold: covered, facing the stage.", "lead")
-$pick = "gold"
-types = Query("ticket_types", {maxPrice: 90, people: 2}, {rows: []})
-decoder = TicketDecoder(types.rows, $pick)
-go = Button("Build my plan A, B, C", @ToAssistant("Build my plan A, B, C", {first: $pick}))`,
+go = Button("That's right", @ToAssistant("That's right. Build my plan A, B, C", {budget: $budget, priorities: $priorities}))`,
     `root = Sheet([lead, note, ladder, save])
 lead = Say("Your plan, decided with a cool head.", "lead")
 note = Say("Grandma gets the step-free platform by exit 3.", "note")
