@@ -94,3 +94,34 @@ budget = BudgetRange("budget", $budget, 30, 150)
 rank = PriorityRank("priorities", $priorities, ["Stage view", "Sit together", "Price", "Covered", "Quick exit"])
 go = Button("Build my plan A, B, C", @ToAssistant("Build my plan A, B, C", {party: $party, budget: $budget, priorities: $priorities, first: $pick, needs: ["step-free", "near exit"]}))
 ```
+
+### 14 Dec · "inside the crane" (Kami), real model in the browser · pass after one rule fix
+
+Real app on `inside-crane` (Playwright, 390×844), fresh session each run (Shift+Alt+R, `localStorage` cleared). Every model answer was parsed with the generated spec: over 22 real calls, **0 parser errors, 0 unresolved, 0 orphaned, 0 unknown components, exactly one lead `Say` and at most one primary `Button` each** (none on `TurnReveal`); English UI text; no console or page errors.
+
+**Step by step** (after the fix):
+
+| Step | Fold | Answer | Result |
+|------|------|--------|--------|
+| 1 join | 1 Where | `TicketDecoder` + `ticket_types {}`, lid "Where would you like to be?", tip "I'd like to be here". Tapped sector C. | pass |
+| 2 | 2 Who | `PartyPicker` alone, lid "How many of you?", tip "That's us". Added the grandma figure: "Three of us". | pass |
+| 3 | 3 Budget | `BudgetRange` + `PriorityRank` only, lid "What can you spend, and what matters?", "Quick exit" ranked in. | pass |
+| 4 | 4 Plan | `FallbackLadder` A Pedana Accessibile, B Tribuna Gold, C Tribuna Laterale; note "Pedana Accessibile puts grandma step-free by exit 3."; tip "Confirm my plan" runs `save_wish`. | pass |
+| 5 | 4 Plan | `WishCard` from `get_wish` + note "Your best available seats will be held the moment your turn comes." | pass |
+| turn | 5 Seats | Shift+Alt+S → `TurnReveal` 7–8 s later: Sector D, row P, seats 3–5 held, "From your turn to your seats 6 s", tip "Take them · €177 · held 7:56". | pass |
+| take | finale | The crane re-forms and slips into the Festival Lumen ticket: "Admit 3", "They're yours.", €177, booking ref, "Your wish stays saved for the next drop." | pass |
+
+**Free text in a fresh session:**
+- "We're 2, max €90 each, good view and sit together" → skips the covered steps and goes straight to `FallbackLadder` (Gold, Laterale, Parterre B) with `save_wish` carrying party, budget and priorities. pass.
+- then "my grandma is coming too, she can't walk much" → `TicketDecoder` alone with `ticket_types {needs: ["step-free", "near exit"]}` and `$pick = "pedana"`, lid like "Grandma has step-free access at Pedana Accessibile." Its tip leads to the updated ladder with Pedana Accessibile first. pass.
+
+**Fixed in `src/lib/library.tsx` (accessibility rule).** Before the fix the rule said to add the step-free `TicketDecoder` "besides any wish controls", so the model packed several steps into one facet: map + budget + priorities at step 3 (after tapping the grandma figure), and map + full ladder after the typed grandma line. The ladder ran under the coral tip and was cut off. Now the step-free map is its own step, with no other controls in that Sheet, and only when the user's own words mention it. A tapped "+ grandma" keeps the normal next step and only adds the needs to the tool args. `npm run check:examples` 6/6, `tsc` clean.
+
+`/api/chat` over 22 real calls: mean 7.2 s, median 7.3 s, min 3.2 s, max 13.7 s (the free-text answers that build a whole plan take 10–14 s).
+
+Visual notes (not fixed, not in the prompt):
+- Floor A is struck through as sold out on the first map (unfiltered `ticket_types`), but looks available on maps fed by a filtered query (the €90 filter drops Parterre A from the rows), including the turn map.
+- On boot the app sent "I just joined the queue" twice in each run: once for the first load, once after my reload. Expected from the test script, not the app.
+- The Next.js dev badge covers the start of the "Or say it your way…" field (dev only).
+
+Screenshots: `kami-real-1-map.png`, `kami-real-2-people.png`, `kami-real-3-turn.png`, `kami-real-4-finale.png` (508×1100, under 1 MB; the paper grain makes full 2× PNGs ~1.4 MB).
