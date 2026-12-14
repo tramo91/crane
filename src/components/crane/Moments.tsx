@@ -5,10 +5,11 @@
  * OpenUI Lang; markup follows the class list at the top of globals.css.
  */
 import { useIsQueryLoading, useStateField, useTriggerAction, type ActionPlan } from "@openuidev/react-lang";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ArenaMap, seatDots } from "@/components/crane/ArenaMap";
-import { MAP_H, MAP_W, TICKET_TYPES, typeById, type TicketType } from "@/lib/catalog";
+import { PaperFigure, figureKind } from "@/components/crane/Figures";
+import { MAP_H, MAP_W, TICKET_TYPES, partySize, typeById, type TicketType } from "@/lib/catalog";
 import { turnClock } from "@/lib/turn-clock";
 
 type Action = ActionPlan | { type?: string; params?: Record<string, unknown> } | null | undefined;
@@ -21,12 +22,6 @@ const asNumber = (v: unknown, fallback: number) => {
   return Number.isFinite(n) ? n : fallback;
 };
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-const onEnter = (fn: () => void) => (e: KeyboardEvent) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    fn();
-  }
-};
 
 type Row = Partial<TicketType> & { id: string; status?: string; left?: number };
 /** Rows from a Query, completed with the catalog so the view works even with partial data. */
@@ -49,31 +44,66 @@ function statusMap(inventory: unknown): Record<string, string> {
 }
 const euro = (n: unknown) => `€${Math.round(asNumber(n, 0))}`;
 
-/* ---------------------------------------------------------------- moment 2 */
+/* ---------------------------------------------------------------- shared */
+
+/** The one action of a facet: its coral tip. `sub` is a second, smaller line (price, countdown). */
+function Tip({ label, sub, disabled, onClick }: { label: string; sub?: string | null; disabled?: boolean; onClick: () => void }) {
+  return (
+    <div className="actions actions--tip">
+      <button type="button" className="btn-primary tip" disabled={disabled} onClick={onClick}>
+        <span className="tip__label">{label}</span>
+        {sub ? <span className="tip__sub">{sub}</span> : null}
+        <svg className="tip__arrow" viewBox="0 0 24 40" aria-hidden>
+          <path d="M12 2v32M3 26l9 9 9-9" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- who is coming */
+
+const COUNT_WORDS = ["Nobody yet", "Just me", "Two of us", "Three of us", "Four of us", "Five of us", "Six of us"];
+const bare = (option: string) => option.replace(/^\+\s*/, "");
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function PartyPickerView({ name, value, options }: { name: string; value?: unknown; options?: string[] | null }) {
   const field = useStateField(name, value);
   const picked = asList(field.value);
   const all = Array.from(new Set([...(options ?? []), ...picked]));
+  const base = all.filter((p) => !p.trim().startsWith("+"));
+  const adds = all.filter((p) => p.trim().startsWith("+"));
+  const n = picked.length ? partySize(picked) : 0;
+  const person = (p: string, tone: number, group: boolean) => {
+    const on = picked.includes(p);
+    const kind = figureKind(p);
+    const heads = group ? Math.max(1, Math.min(4, Number(p.match(/\d+/)?.[0] ?? 1))) : 1;
+    return (
+      <button key={p} type="button" className={group ? "person person--group" : "person"} aria-pressed={on} aria-label={p} onClick={() => field.setValue(toggle(picked, p))}>
+        <span className="person__figs">
+          {Array.from({ length: heads }, (_, k) => (
+            <PaperFigure key={k} kind={kind} on={on} tone={group ? k + 1 : tone} />
+          ))}
+          {on ? null : <i className="person__plus" />}
+        </span>
+        <span className="person__name">{cap(bare(p))}</span>
+      </button>
+    );
+  };
   return (
-    <div className="field">
-      <div className="field__label">Who&apos;s coming</div>
-      <div className="chips" role="group" aria-label="Who's coming">
-        {all.map((p) => (
-          <button
-            key={p}
-            type="button"
-            className={p.trim().startsWith("+") ? "chip chip--add" : "chip"}
-            aria-pressed={picked.includes(p)}
-            onClick={() => field.setValue(toggle(picked, p))}
-          >
-            {p}
-          </button>
-        ))}
-      </div>
+    <div className="party" role="group" aria-label="Who's coming">
+      <div className="party__row party__row--base">{base.map((p) => person(p, 1, true))}</div>
+      {adds.length ? <div className="party__row">{adds.map((p, i) => person(p, i + 3, false))}</div> : null}
+      <p className="party__sum" aria-live="polite">
+        <small>Your party</small>
+        <strong>{COUNT_WORDS[n] ?? `${n} of us`}</strong>
+        <span>{picked.length ? picked.map(bare).join(", ") : "Tap a figure to add them"}</span>
+      </p>
     </div>
   );
 }
+
+/* ---------------------------------------------------------------- budget and priorities */
 
 export function BudgetRangeView({ name, value, min, max }: { name: string; value?: unknown; min: number; max: number }) {
   const field = useStateField(name, value);
@@ -81,11 +111,12 @@ export function BudgetRangeView({ name, value, min, max }: { name: string; value
   const hi = Math.max(lo + 10, asNumber(max, 150));
   const v = Math.min(hi, Math.max(lo, asNumber(field.value, Math.round((lo + hi) / 2))));
   return (
-    <div className="field">
-      <div className="field__label">Budget per person</div>
+    <div className="field budget">
       <div className="range" style={{ "--fill": `${(((v - lo) / (hi - lo)) * 100).toFixed(1)}%` } as CSSProperties}>
         <div className="range__value">
-          <small>up to</small>€{v}
+          <small>Up to</small>
+          <b>€{v}</b>
+          <small>each</small>
         </div>
         <input
           type="range"
@@ -140,23 +171,28 @@ export function ButtonView({ label, action, variant }: { label: string; action?:
       setBusy(false);
     }
   };
+  if (variant !== "quiet") return <Tip label={label} disabled={busy} onClick={click} />;
   return (
     <div className="actions">
-      <button type="button" className={variant === "quiet" ? "btn-quiet" : "btn-primary"} disabled={busy} onClick={click}>
+      <button type="button" className="btn-quiet" disabled={busy} onClick={click}>
         {label}
       </button>
     </div>
   );
 }
 
-/* ---------------------------------------------------------------- moment 3 */
+/* ---------------------------------------------------------------- where: the arena */
 
 export function TicketDecoderView({ types, value }: { types?: unknown; value?: unknown }) {
   const field = useStateField("decoder", value);
   const loading = useIsQueryLoading();
   const rows = rowsOf(types);
-  const selected = rows.find((r) => r.id === field.value) ?? rows[0];
+  const at = Math.max(0, rows.findIndex((r) => r.id === field.value));
+  const selected = rows[at];
   const soldSectors = rows.filter((r) => r.status === "sold").flatMap((r) => r.sectors ?? []);
+  const step = (d: number) => {
+    if (rows.length) field.setValue(rows[(at + d + rows.length) % rows.length].id);
+  };
 
   return (
     <>
@@ -168,49 +204,32 @@ export function TicketDecoderView({ types, value }: { types?: unknown; value?: u
           if (hit) field.setValue(hit.id);
         }}
       />
-      <div className="field">
-        <div className="field__label">
-          Ticket types <span className="field__hint">tap the map or a row</span>
+      {selected ? (
+        <div className="pick" data-sold={selected.status === "sold" || undefined}>
+          <small className="pick__label">{selected.status === "sold" ? "Sold out" : "You'd like"}</small>
+          <div className="pick__name">
+            <button type="button" className="pick__step" aria-label="Previous ticket type" onClick={() => step(-1)}>
+              <svg viewBox="0 0 12 20" aria-hidden><path d="M9 3 3 10l6 7" /></svg>
+            </button>
+            <strong aria-live="polite">{selected.name ?? selected.id}</strong>
+            <button type="button" className="pick__step" aria-label="Next ticket type" onClick={() => step(1)}>
+              <svg viewBox="0 0 12 20" aria-hidden><path d="M3 3l6 7-6 7" /></svg>
+            </button>
+          </div>
         </div>
-        {rows.length ? (
-          <table className="decoder">
-            <thead>
-              <tr>
-                <th>Type</th>
-                <th>View</th>
-                <th>Each</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr
-                  key={r.id}
-                  aria-selected={selected?.id === r.id}
-                  tabIndex={0}
-                  style={{ cursor: "pointer" }}
-                  onClick={() => field.setValue(r.id)}
-                  onKeyDown={onEnter(() => field.setValue(r.id))}
-                >
-                  <td>
-                    <strong>{r.name ?? r.id}</strong>
-                    <small>
-                      {r.where}
-                      {r.status === "sold" ? " · sold out" : r.status === "few" ? ` · only ${r.left} left` : ""}
-                    </small>
-                  </td>
-                  <td>
-                    {r.view}
-                    {r.covered ? <small>Covered</small> : r.seated === false ? <small>Standing</small> : null}
-                  </td>
-                  <td className="decoder__price">{r.price}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="say say--note">{loading ? "Unfolding the ticket types…" : "Nothing fits these filters. Try a higher budget."}</p>
-        )}
-      </div>
+      ) : (
+        <p className="say say--note">{loading ? "Unfolding the arena…" : "Nothing fits these filters. Try a higher budget."}</p>
+      )}
+      {selected ? (
+        <p className="pick-facts">
+          <span>{selected.where}</span>
+          <span>
+            {selected.view}
+            {selected.covered ? " · covered" : selected.seated === false ? " · standing" : ""} · <b>€{selected.price} each</b>
+            {selected.status === "few" ? <em> · {selected.left} left</em> : null}
+          </span>
+        </p>
+      ) : null}
     </>
   );
 }
@@ -219,7 +238,7 @@ export function SeatMapView({ highlight, sold }: { highlight?: string[] | null; 
   return <ArenaMap on={asList(highlight)} sold={asList(sold)} />;
 }
 
-/* ---------------------------------------------------------------- moment 4 */
+/* ---------------------------------------------------------------- plan A, B, C */
 
 export function FallbackLadderView({
   name,
@@ -250,46 +269,46 @@ export function FallbackLadderView({
 
   return (
     <>
-      <ol className="ladder" aria-label="Your plan, A first">
+      <ol className="ladder" aria-label="Your plan, A first" data-taper>
         {plan.map((id, i) => {
           const t = info(id);
           const sold = status[id] === "sold";
           const state = sold ? "sold" : id === firstOk ? "on" : undefined;
           return (
-            <li key={id} className="ladder__step" data-state={state}>
+            <li key={id} className="ladder__step" data-state={state} data-rung={i + 1}>
               <span className="ladder__badge">{"ABC"[i]}</span>
               <div className="ladder__body">
                 <strong>{t.name}</strong>
                 <span>
-                  {t.where} · {euro(t.price)} each
-                </span>
-                <span style={{ display: "flex", gap: 14 }}>
-                  {i > 0 ? (
-                    <button type="button" className="btn-quiet" style={{ minHeight: 30, padding: "2px 0" }} onClick={() => moveUp(i)}>
-                      Move up
-                    </button>
-                  ) : null}
-                  {plan.length > 1 ? (
-                    <button type="button" className="btn-quiet" style={{ minHeight: 30, padding: "2px 0" }} onClick={() => remove(id)}>
-                      Remove
-                    </button>
-                  ) : null}
+                  {t.where} · {euro(t.price)}
+                  {sold ? " · sold out" : state === "on" ? " · first try" : status[id] === "few" ? " · few left" : ""}
                 </span>
               </div>
-              {sold ? <span className="ladder__tag">sold out</span> : state === "on" ? <span className="ladder__tag">first try</span> : status[id] === "few" ? <span className="ladder__tag">few left</span> : null}
+              <span className="ladder__tools">
+                {i > 0 ? (
+                  <button type="button" className="ladder__tool" aria-label={`Move ${t.name} up`} onClick={() => moveUp(i)}>
+                    <svg viewBox="0 0 16 16" aria-hidden><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" /></svg>
+                  </button>
+                ) : null}
+                {plan.length > 1 ? (
+                  <button type="button" className="ladder__tool" aria-label={`Remove ${t.name}`} onClick={() => remove(id)}>
+                    <svg viewBox="0 0 16 16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
+                  </button>
+                ) : null}
+              </span>
             </li>
           );
         })}
       </ol>
       {others.length ? (
-        <div className="field">
+        <div className="field field--swap">
           <div className="field__label">
             Swap in <span className="field__hint">{plan.length >= 3 ? "replaces C" : "adds a step"}</span>
           </div>
           <div className="chips" role="group" aria-label="Other ticket types">
-            {others.map((r) => (
+            {others.slice(0, 3).map((r) => (
               <button key={r.id} type="button" className="chip chip--add" aria-pressed={false} onClick={() => add(r.id)}>
-                + {r.name} · {euro(r.price)}
+                {r.name} · {euro(r.price)}
               </button>
             ))}
           </div>
@@ -299,7 +318,7 @@ export function FallbackLadderView({
   );
 }
 
-/* ---------------------------------------------------------------- returning user */
+/* ---------------------------------------------------------------- the saved wish */
 
 type WishShape = {
   party?: unknown;
@@ -323,46 +342,40 @@ export function WishCardView({ wish }: { wish?: unknown }) {
   const plan = asList(w.plan).filter((id) => typeById(id));
   const budget = asNumber(w.budget, 0);
   return (
-    <div className="field">
+    <div className="wishcard">
       <div className="field__label">
         Saved for the next drop <span className="field__hint">kept on this phone</span>
       </div>
-      <div className="chips" aria-label="Who and how much">
-        {party.map((p) => (
-          <span key={p} className="chip" aria-pressed="true">
-            {p}
-          </span>
-        ))}
-        {budget ? <span className="chip">up to €{budget} each</span> : null}
-        {needs.map((n) => (
-          <span key={n} className="chip">
-            {n}
-          </span>
-        ))}
-      </div>
-      {priorities.length ? (
-        <div className="rank" aria-label="What matters most">
+      <p className="wishcard__who">
+        <strong>{party.length ? party.map(bare).join(" + ") : "Your party"}</strong>
+        {budget ? <span>up to €{budget} each</span> : null}
+      </p>
+      {priorities.length || needs.length ? (
+        <p className="wishcard__tags">
           {priorities.map((p, i) => (
             <span key={p} className="chip" aria-pressed="true">
               <span className="rank__badge">{i + 1}</span>
               {p}
             </span>
           ))}
-        </div>
+          {needs.map((n) => (
+            <span key={n} className="chip">
+              {n}
+            </span>
+          ))}
+        </p>
       ) : null}
       {plan.length ? (
-        <ol className="ladder" aria-label="Saved plan">
+        <ol className="ladder ladder--mini" aria-label="Saved plan">
           {plan.map((id, i) => {
             const t = typeById(id)!;
             return (
-              <li key={id} className="ladder__step">
+              <li key={id} className="ladder__step" data-rung={i + 1}>
                 <span className="ladder__badge">{"ABC"[i]}</span>
                 <div className="ladder__body">
                   <strong>{t.name}</strong>
-                  <span>
-                    {t.where} · {euro(t.price)}
-                  </span>
                 </div>
+                <span className="ladder__price">{euro(t.price)}</span>
               </li>
             );
           })}
@@ -372,7 +385,7 @@ export function WishCardView({ wish }: { wish?: unknown }) {
   );
 }
 
-/* ---------------------------------------------------------------- moment 5 */
+/* ---------------------------------------------------------------- your turn */
 
 type Step = { letter?: string; typeId?: string; name?: string; status?: string };
 type HeldShape = {
@@ -423,7 +436,7 @@ export function TurnRevealView({ result, take, receipt }: { result?: unknown; ta
     mountedAt.current ??= Date.now();
   }, []);
 
-  // The accordion opens once the result is in; plan A is struck a beat later, live.
+  // The seats stand up once the result is in; plan A is struck a beat later, live.
   useEffect(() => {
     if (!ready) return;
     const a = setTimeout(() => {
@@ -448,16 +461,19 @@ export function TurnRevealView({ result, take, receipt }: { result?: unknown; ta
   const mm = Math.floor(leftMs / 60000);
   const ss = Math.floor((leftMs % 60000) / 1000);
 
-  // The seats are taken: tell the frame, so the crane can fold itself back and fly (Crane.tsx listens).
+  // The seats are taken: tell the app, so the crane can fold itself back and fly (Crane.tsx listens).
   const takenSeats = held && isTaken ? seatText(held) : null;
   const takenName = held?.name ?? typeById(held?.typeId)?.name ?? "";
   const takenTotal = held?.total;
+  const takenCount = held?.seats?.length ?? 0;
   useEffect(() => {
     if (!takenSeats) return;
     window.dispatchEvent(
-      new CustomEvent("crane:taken", { detail: { seats: takenSeats, name: takenName, total: takenTotal, ref: receiptRef ?? null, elapsed } }),
+      new CustomEvent("crane:taken", {
+        detail: { seats: takenSeats, name: takenName, total: takenTotal, count: takenCount, ref: receiptRef ?? null, elapsed },
+      }),
     );
-  }, [takenSeats, takenName, takenTotal, receiptRef, elapsed]);
+  }, [takenSeats, takenName, takenTotal, takenCount, receiptRef, elapsed]);
 
   const takeThem = async () => {
     setBusy(true);
@@ -476,55 +492,40 @@ export function TurnRevealView({ result, take, receipt }: { result?: unknown; ta
   const on = held?.sector ? [held.sector] : [];
   // Pins stand a little apart so their numbers stay readable; the dots on the map stay tight.
   const dots = held?.sector ? seatDots(held.sector, held.seats?.length ?? 2, 24) : [];
-  const map = <ArenaMap on={on} sold={shownSold} seats={held?.sector ? { sector: held.sector, count: held.seats?.length ?? 2 } : null} bareStage />;
   const visibleSteps = steps.filter((s) => s.status !== "skipped");
 
   return (
     <>
       <div className="reveal" data-open={open && ready}>
-        <div className="reveal__fold">
-          <div className="reveal__panel">
-            <div className="reveal__slice">{map}</div>
-            <div className="reveal__panel">
-              <div className="reveal__slice">{map}</div>
-              <div className="reveal__panel">
-                <div className="reveal__slice">{map}</div>
-              </div>
-            </div>
-          </div>
-          <div className="reveal__pop" aria-hidden>
-            <span className="reveal__pin reveal__pin--stage" style={{ left: "50%", top: "9%" }}>
-              STAGE
+        <ArenaMap on={on} sold={shownSold} seats={held?.sector ? { sector: held.sector, count: held.seats?.length ?? 2 } : null} />
+        <div className="reveal__pop" aria-hidden>
+          {dots.map((p, i) => (
+            <span key={i} className="reveal__pin" style={{ left: `${(p.x / MAP_W) * 100}%`, top: `${(p.y / MAP_H) * 100}%`, "--i": i } as CSSProperties}>
+              {typeById(held?.typeId)?.seated === false ? "●" : held?.seats?.[i]}
             </span>
-            {dots.map((p, i) => (
-              <span key={i} className="reveal__pin" style={{ left: `${(p.x / MAP_W) * 100}%`, top: `${(p.y / MAP_H) * 100}%` }}>
-                {typeById(held?.typeId)?.seated === false ? "●" : held?.seats?.[i]}
-              </span>
-            ))}
-          </div>
+          ))}
         </div>
       </div>
 
       {!ready ? <p className="say say--note">Unfolding your plan…</p> : null}
 
       {visibleSteps.length ? (
-        <ol className="ladder" aria-label="Your plan at your turn">
-          {visibleSteps.map((s) => {
+        <ol className="ladder ladder--mini" aria-label="Your plan at your turn">
+          {visibleSteps.map((s, i) => {
             const t = typeById(s.typeId);
             const isHeld = s.status === "held" && held;
             const state = struck ? (s.status === "sold" ? "sold" : isHeld ? "on" : undefined) : undefined;
             return (
-              <li key={s.letter ?? s.typeId} className="ladder__step" data-state={state}>
+              <li key={s.letter ?? s.typeId} className="ladder__step" data-state={state} data-rung={i + 1}>
                 <span className="ladder__badge">{s.letter}</span>
                 <div className="ladder__body">
                   <strong>{isHeld ? seatText(held) : s.name ?? t?.name}</strong>
-                  <span>
-                    {isHeld
-                      ? `${held.name ?? t?.name}${t?.covered ? " · covered" : ""} · ${euro(held.total)} total`
-                      : t
-                        ? `${t.where}`
-                        : ""}
-                  </span>
+                  {isHeld ? (
+                    <span>
+                      {held.name ?? t?.name}
+                      {t?.covered ? " · covered" : ""}
+                    </span>
+                  ) : null}
                 </div>
                 {state === "sold" ? <span className="ladder__tag">sold out</span> : state === "on" ? <span className="ladder__tag">held</span> : null}
               </li>
@@ -536,47 +537,38 @@ export function TurnRevealView({ result, take, receipt }: { result?: unknown; ta
       {ready && !held ? (
         <>
           <p className="say">Nothing in your plan is left right now. Your wish stays saved for the next drop.</p>
-          <div className="actions">
-            <button type="button" className="btn-primary" onClick={() => trigger("Tell me at the next drop")}>
-              Tell me at the next drop
-            </button>
-          </div>
+          <Tip label="Tell me at the next drop" onClick={() => trigger("Tell me at the next drop")} />
         </>
       ) : null}
 
       {held && takeFailed ? <p className="say say--note">That didn&apos;t go through. Tap again, your seats are still held.</p> : null}
 
-      {held && !isTaken ? (
-        <>
-          <div className="hold" style={{ "--left": `${((leftMs / HOLD_MS) * 100).toFixed(1)}%` } as CSSProperties}>
-            <span className="hold__label">{expired ? "The hold ran out" : "Seats held for you"}</span>
-            <span className="hold__time" aria-live="off">
-              {mm}:{String(ss).padStart(2, "0")}
-            </span>
-            <span className="hold__bar" />
-          </div>
-          <div className="actions">
-            <button type="button" className="btn-primary" disabled={busy || expired} onClick={takeThem}>
-              {busy ? "Taking them…" : `Take them · ${euro(held.total)}`}
-            </button>
-            {expired ? (
-              <button type="button" className="btn-quiet" onClick={() => trigger("My hold ran out. Search again with my plan.")}>
-                Search again
-              </button>
-            ) : null}
-          </div>
-        </>
-      ) : null}
-
-      {held && isTaken ? (
-        <p className="say" role="status">
-          They&apos;re yours: {seatText(held)}, {euro(held.total)}.{receiptRef ? ` Booking ref ${receiptRef}.` : ""} (Demo: no payment taken.)
-        </p>
+      {held && expired ? (
+        <div className="actions">
+          <button type="button" className="btn-quiet" onClick={() => trigger("My hold ran out. Search again with my plan.")}>
+            The hold ran out. Search again
+          </button>
+        </div>
       ) : null}
 
       {held && elapsed !== null ? (
         <p className="metric">
           From your turn to your seats <strong>{elapsed} s</strong>
+        </p>
+      ) : null}
+
+      {held && !isTaken ? (
+        <Tip
+          label={busy ? "Taking them…" : "Take them"}
+          sub={expired ? `${euro(held.total)} · hold ran out` : `${euro(held.total)} · held ${mm}:${String(ss).padStart(2, "0")}`}
+          disabled={busy || expired}
+          onClick={takeThem}
+        />
+      ) : null}
+
+      {held && isTaken ? (
+        <p className="say say--note" role="status">
+          They&apos;re yours.{receiptRef ? ` Booking ref ${receiptRef}.` : ""}
         </p>
       ) : null}
     </>

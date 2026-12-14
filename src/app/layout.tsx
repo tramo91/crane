@@ -1,18 +1,11 @@
-import type { Metadata } from "next";
-import { Archivo, IBM_Plex_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque } from "next/font/google";
 import "./globals.css";
 
-// Archivo carries a width axis: condensed for ticket numerals, wide for the wordmark.
-const archivo = Archivo({
+// The face of the current theme (theme.css reads --font-kami). Another theme loads its own faces here.
+const kami = Bricolage_Grotesque({
   subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex-mono",
+  variable: "--font-kami",
 });
 
 export const metadata: Metadata = {
@@ -20,9 +13,11 @@ export const metadata: Metadata = {
   description: "Tell the AI what you want while you wait in the ticket queue. Built with OpenUI.",
 };
 
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`}>
+    <html lang="en" data-theme="kami" className={kami.variable}>
       <body>{children}</body>
     </html>
   );

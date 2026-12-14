@@ -94,7 +94,7 @@ export function DownScene({ step }: { step: 1 | 2 }) {
 
       {s1 ? (
         <g>
-          <text x={195} y={532} textAnchor="middle" fontSize="9.5" fontWeight="700" fill={K.soft} style={{ letterSpacing: "0.16em" }}>YOU'D LIKE</text>
+          <text x={195} y={532} textAnchor="middle" fontSize="9.5" fontWeight="700" fill={K.soft} style={{ letterSpacing: "0.16em" }}>YOU&apos;D LIKE</text>
           <text x={195} y={560} textAnchor="middle" fontSize="26" fontWeight="700" fill={K.ink} style={{ letterSpacing: "-0.015em" }}>Lower ring C</text>
           <text x={195} y={580} textAnchor="middle" fontSize="11.5" fontWeight="500" fill={K.soft}>Head-on, covered · €89 each</text>
         </g>

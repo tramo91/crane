@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { HIGH, LOW, MAP_H, MAP_W, STANDS, mid, sectorCentre, wedge } from "@/lib/catalog";
 
 export type ArenaMapProps = {
@@ -7,14 +9,14 @@ export type ArenaMapProps = {
   sold?: string[];
   /** Small seat dots in a sector (used inside the reveal). */
   seats?: { sector: string; count: number } | null;
-  /** Hide the STAGE text (the reveal stands a pin there instead). */
-  bareStage?: boolean;
   /** Makes sectors tappable: called with the sector id. */
   onPick?: (sector: string) => void;
 };
 
 /** The flat arena: 5 lower stands (A–E), 5 upper (F–J), 2 floor blocks (P1 front, P2 behind the mixer). */
-export function ArenaMap({ on = [], sold = [], seats, bareStage, onPick }: ArenaMapProps) {
+export function ArenaMap({ on = [], sold = [], seats, onPick }: ArenaMapProps) {
+  // Pattern ids are per map: several maps are mounted at once, and a pattern inside a folded (hidden) facet paints nothing.
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const isOn = (id: string) => on.includes(id);
   const isSold = (id: string) => sold.includes(id) && !isOn(id);
   const cls = (id: string, extra = "") =>
@@ -28,11 +30,11 @@ export function ArenaMap({ on = [], sold = [], seats, bareStage, onPick }: Arena
           role: "button" as const,
           tabIndex: 0,
           "aria-label": `Sector ${id}`,
-          style: { cursor: "pointer" },
           onClick: () => onPick(id),
           onKeyDown: (e: React.KeyboardEvent) => (e.key === "Enter" || e.key === " ") && onPick(id),
         }
       : {};
+  const paint = (id: string, floor = false) => (isSold(id) ? { fill: `url(#hatch${uid})` } : floor && !isOn(id) ? { fill: `url(#dots${uid})` } : undefined);
 
   return (
     <svg
@@ -43,23 +45,31 @@ export function ArenaMap({ on = [], sold = [], seats, bareStage, onPick }: Arena
       aria-label={`Arena map${lit.length ? `, ${lit.join(", ")} highlighted` : ""}${sold.length ? `, ${sold.join(", ")} sold out` : ""}`}
     >
       <defs>
-        <pattern id="crane-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <pattern id={`hatch${uid}`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect className="seatmap__hatch-ground" width="5" height="5" />
           <line className="seatmap__hatch" x1="0" y1="0" x2="0" y2="5" />
         </pattern>
+        <pattern id={`dots${uid}`} width="6" height="6" patternUnits="userSpaceOnUse">
+          <rect className="seatmap__dots-ground" width="6" height="6" />
+          <circle className="seatmap__dot" cx="2" cy="2" r="0.8" />
+        </pattern>
       </defs>
-      <path className="seatmap__mark" d="M6 14V6h8M286 6h8v8M294 256v8h-8M14 264H6v-8" />
-      {STANDS.map((id, k) => (
-        <path key={id} className={cls(id)} d={wedge(k % 5, ...(k < 5 ? LOW : HIGH))} {...pick(id)} />
+      {/* the lit sectors are drawn last, so their cut shadow falls on the neighbours */}
+      {[false, true].map((lit) => (
+        <g key={String(lit)}>
+          {STANDS.map((id, k) =>
+            isOn(id) === lit ? (
+              <path key={id} className={cls(id, k < 5 ? "seatmap__sector--low" : "seatmap__sector--high")} d={wedge(k % 5, ...(k < 5 ? LOW : HIGH))} style={paint(id)} {...pick(id)} />
+            ) : null,
+          )}
+          {isOn("P1") === lit ? <rect className={cls("P1", "seatmap__sector--floor")} x="112" y="50" width="76" height="46" style={paint("P1", true)} {...pick("P1")} /> : null}
+          {isOn("P2") === lit ? <rect className={cls("P2", "seatmap__sector--floor")} x="112" y="104" width="76" height="40" style={paint("P2", true)} {...pick("P2")} /> : null}
+        </g>
       ))}
-      <rect className={cls("P1", "seatmap__sector--floor")} x="112" y="50" width="76" height="46" {...pick("P1")} />
-      <rect className={cls("P2", "seatmap__sector--floor")} x="112" y="104" width="76" height="40" {...pick("P2")} />
-      <rect className="seatmap__stage" x="96" y="10" width="108" height="24" />
-      {bareStage ? null : (
-        <text className="seatmap__label seatmap__label--stage" x="150" y="22">
-          STAGE
-        </text>
-      )}
+      <rect className="seatmap__stage" x="96" y="8" width="108" height="26" />
+      <text className="seatmap__label seatmap__label--stage" x="150" y="21.5">
+        STAGE
+      </text>
       {STANDS.map((id, k) => {
         const p = mid(k % 5, k < 5 ? LOW : HIGH);
         return (

@@ -3,14 +3,13 @@
 import { Renderer, type ActionEvent, type OpenUIError } from "@openuidev/react-lang";
 import { useMemo, useState } from "react";
 
-import { Frame } from "@/components/crane/Frame";
 import { library, promptOptions } from "@/lib/library";
 import { makeToolProvider } from "@/lib/tool-provider";
 
 const MOMENTS = [
-  "1 · Ticket",
-  "2 · Wish",
-  "3 · Decoder",
+  "1 · Where",
+  "2 · Who",
+  "3 · Budget",
   "4 · Plan A, B, C",
   "5 · Your turn",
   "Next drop · saved wish",
@@ -54,11 +53,11 @@ export function Preview() {
   };
 
   return (
-    <Frame craneStage={5} long>
-        <div className="feed" style={{ paddingBottom: 40 }}>
+    <main className="sg">
           {promptOptions.examples.map((program, i) => (
             <div key={i} data-example={i + 1} style={{ display: "contents" }}>
               <h2 className="sg-cap">{MOMENTS[i] ?? `Example ${i + 1}`}</h2>
+              <div className="sg-card">
               <Renderer
                 library={library}
                 response={program}
@@ -70,6 +69,7 @@ export function Preview() {
                   setErrors((prev) => (list.length || prev[i] ? { ...prev, [i]: list } : prev));
                 }}
               />
+              </div>
               {errors[i]?.length ? (
                 <div className="oops" role="alert">
                   <p>{errors[i].map((e) => e.message).join(" · ")}</p>
@@ -80,7 +80,6 @@ export function Preview() {
           <p className="say say--note" data-testid="action-log">
             {log.length ? log.join(" | ") : "No actions yet."}
           </p>
-        </div>
-    </Frame>
+    </main>
   );
 }

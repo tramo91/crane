@@ -1,0 +1,97 @@
+/* ==========================================================================
+   Crane · themes
+   --------------------------------------------------------------------------
+   Everything that makes a style direction is a token here: papers, inks, type,
+   grain, shadow. globals.css and the components read only these names.
+   <html data-theme="kami"> picks the block (layout.tsx).
+
+   To add direction A (Sumi) or C (Yoru): copy the kami block under a new
+   [data-theme], change the values (src/app/directions/themes.ts has both
+   palettes), load its typefaces in layout.tsx, and set data-theme. Those two
+   directions also want the fan drawn apex-up: that is the geometry in
+   components/crane/geometry.ts (measure + spans), not a token.
+
+   --paper-N is the outside of facet N (1 Where, 2 Who, 3 Budget, 4 Plan, 5 Seats),
+   --paper-N-shade its half in shadow, --on-paper-N the ink printed on it.
+   ========================================================================== */
+
+:root,
+[data-theme="kami"] {
+  /* type */
+  --font-display: var(--font-kami), "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --font-text: var(--font-kami), "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --display-weight: 800;
+  --display-tracking: -0.018em;
+  --label-tracking: 0.16em;
+
+  /* the pack of paper: colour outside */
+  --paper-1: #0d5957;
+  --paper-1-shade: #094645;
+  --on-paper-1: #f5f0e3;
+  --paper-2: #ecae2d;
+  --paper-2-shade: #d4961a;
+  --on-paper-2: #152238;
+  --paper-3: #282d6c;
+  --paper-3-shade: #1d2155;
+  --on-paper-3: #f5f0e3;
+  --paper-4: #9ccdbf;
+  --paper-4-shade: #7db9a8;
+  --on-paper-4: #152238;
+  --paper-5: #152238;
+  --paper-5-shade: #0c1626;
+  --on-paper-5: #f5f0e3;
+
+  /* white inside: the reverse of every sheet */
+  --inside: #fcfaf3;
+  --reverse: #f5f0e3;
+  --reverse-shade: #e6dfcf;
+  --ink: #152238;
+  --soft: #5a6472;
+
+  /* the one action, and what is yours */
+  --accent: #e4512b;
+  --accent-shade: #bf3d1c;
+  --on-accent: #fcfaf3;
+
+  /* the arena */
+  --map-low: #a9d0c5;
+  --map-high: #cfe4db;
+  --map-floor: #f7e6b8;
+  --map-stage: #282d6c;
+  --map-label: #0d5957;
+
+  /* cut shadows: hard, never blurred */
+  --cut: rgba(21, 34, 56, 0.2);
+  --cut-deep: rgba(8, 12, 30, 0.32);
+
+  /* paper grain, laid over the whole phone */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .12 .9 0 0 0 -.38'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23g)'/%3E%3C/svg%3E");
+  --grain-opacity: 0.3;
+  --grain-blend: multiply;
+
+  /* the desk the phone lies on (desktop) */
+  --desk: #e6e1d6;
+  --desk-ink: #152238;
+  --bezel: #16140f;
+
+  /* the crane */
+  --crane-wing: #ecae2d;
+  --crane-wing-light: #f3c356;
+  --crane-wing-shade: #d4961a;
+  --crane-far: #9ccdbf;
+  --crane-far-shade: #7db9a8;
+  --crane-body: #e4512b;
+  --crane-body-shade: #bf3d1c;
+  --crane-tail: #9ccdbf;
+  --crane-tail-shade: #7db9a8;
+  --crane-neck: #f5f0e3;
+  --crane-neck-shade: #d9d1bd;
+  --crane-head: #e4512b;
+
+  /* where the crane is sent */
+  --event-ground: #282d6c;
+  --event-ground-shade: #1d2155;
+  --on-event: #f5f0e3;
+  --event-band: #ecae2d;
+  --on-event-band: #152238;
+}

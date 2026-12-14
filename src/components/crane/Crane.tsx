@@ -1,26 +1,25 @@
 "use client";
 
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
-import { FoldCrane, SEGMENTS } from "@/components/crane/FoldCrane";
-import { Board } from "@/components/crane/Frame";
+import { Fan, type FanItem } from "@/components/crane/Fan";
+import { Finale, type Booked } from "@/components/crane/Finale";
+import { geoVars, measure, widthAt, type Geo } from "@/components/crane/geometry";
+import { KamiCrane } from "@/components/crane/KamiCrane";
 import { partySize, typeById } from "@/lib/catalog";
 import { library } from "@/lib/library";
 import { demo, makeToolProvider, readSavedWish } from "@/lib/tool-provider";
 import { turnClock } from "@/lib/turn-clock";
 
-/** content is what the feed shows; model (when set) is what the model reads instead. */
-type Msg = { id: string; role: "user" | "assistant"; content: string; model?: string; hidden?: boolean; turn?: boolean };
+/** content is what the facet shows; model (when set) is what the model reads instead. typed = the user's own words. */
+type Msg = { id: string; role: "user" | "assistant"; content: string; model?: string; hidden?: boolean; turn?: boolean; typed?: boolean };
 type Choices = Record<string, unknown>;
+type Queue = { n?: number; ahead?: number; eta?: number; yourTurn?: boolean };
 
 const KICKOFF = "I just joined the queue for Festival Lumen.";
 const POLL_MS = 3000;
-const STARTERS = [
-  "We're 2, max €90 each, good view, sit together",
-  "What is Tribuna Gold?",
-  "Grandma is coming, she walks slowly",
-];
+const STARTERS = ["We're 2 plus grandma, she walks slowly", "What is Tribuna Gold?", "Under €60 each, somewhere covered"];
 
 function newId() {
   return Math.random().toString(36).slice(2, 10);
@@ -73,81 +72,223 @@ function summarise(c: Choices) {
   return parts.length ? parts.join(", ") : "your best available seats";
 }
 
-/** The segments the crane unfolds into, in the order the turns arrive. */
-const SEGMENT_NAMES = ["Queue", "Wish", "Tickets", "Plan", "Seats"];
-const LAST = SEGMENTS - 1;
+/**
+ * The facets of the crane, in the order the wish is folded. Each answer of the model opens inside
+ * one of them; `title` is on the lid until the answer brings its own question.
+ */
+const FACETS = [
+  { name: "Where", title: "Where would you like to be?" },
+  { name: "Who", title: "How many of you?" },
+  { name: "Budget", title: "What can you spend?" },
+  { name: "Plan", title: "Your plan A, B, C" },
+  { name: "Seats", title: "It's your turn" },
+];
+const LAST = FACETS.length - 1;
+/** How long a facet takes to hinge shut before the next one starts to open. */
+const FOLD_MS = 470;
 
 type Turn = { user?: Msg; reply?: Msg };
-type Booked = { seats: string; name: string; total?: number; ref?: string | null; elapsed?: number | null };
-type Note = { short: string; long: string };
+
+/** Which facet an answer belongs in, from the components it uses. null = nothing recognisable (yet). */
+function facetOf(content: string): number | null {
+  if (/\bTurnReveal\(/.test(content)) return LAST;
+  if (/\b(FallbackLadder|WishCard)\(/.test(content)) return 3;
+  if (/\bPartyPicker\(/.test(content)) return 1;
+  if (/\b(BudgetRange|PriorityRank)\(/.test(content)) return 2;
+  if (/\b(TicketDecoder|SeatMap)\(/.test(content)) return 0;
+  return null;
+}
+
+/** The question the model asked, for the lid of the facet. */
+function leadOf(content: string | undefined): string | null {
+  const m = content?.match(/Say\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"lead"\s*\)/);
+  if (!m) return null;
+  try {
+    return JSON.parse(`"${m[1]}"`) as string;
+  } catch {
+    return m[1];
+  }
+}
 
 /**
- * Turn → segment, by order and nothing else: the first answer is the queue, then the wish, the tickets,
- * the plan. The answer to "it's my turn" is always the last segment (seats). Extra turns stay in the
- * segment that is open; a segment is never gone back to.
+ * Turn → facet. An answer goes where its components belong (map → Where, people → Who, …, the reveal → Seats);
+ * an answer still on its way is expected in the next facet, and one with only text stays where we are.
+ * pending = the newest answer has not shown what it is yet: its facet is only beginning to open.
  */
-function bySegment(messages: Msg[]) {
-  const segments: Turn[][] = Array.from({ length: SEGMENTS }, () => []);
+function place(messages: Msg[], streamingId: string | null) {
+  const facets: Turn[][] = FACETS.map(() => []);
+  const next = (cur: number, turn?: boolean) => (turn || cur >= LAST ? LAST : cur < 0 ? 0 : Math.min(cur + 1, LAST - 1));
   let user: Msg | undefined;
-  let order = 0;
-  let latest = 0;
+  let latest = -1;
+  let pending = true;
   for (const m of messages) {
     if (m.role === "user") {
       user = m;
       continue;
     }
-    latest = user?.turn ? LAST : Math.max(latest, Math.min(order, LAST - 1));
-    order += 1;
-    segments[latest].push({ user, reply: m });
+    const known = m.content ? facetOf(m.content) : null;
+    const arriving = !m.content || (m.id === streamingId && known === null);
+    latest = known ?? (arriving ? next(latest, user?.turn) : user?.turn ? LAST : Math.max(latest, 0));
+    pending = arriving;
+    facets[latest].push({ user, reply: m });
     user = undefined;
   }
-  if (user) segments[latest].push({ user }); // a wish whose answer failed: it waits next to "Try again"
-  return { segments, latest };
+  if (user) {
+    // A wish whose answer failed: its facet opens on the error slip.
+    latest = next(latest, user.turn);
+    pending = false;
+  }
+  return { facets, latest: Math.max(latest, 0), pending };
 }
 
-const lastWord = (name: string | undefined) => name?.split(" ").at(-1) ?? "";
-
-/** What was decided in a segment, for its label: "3 · €90" and "2 adults + grandma · up to €90 each". */
-function noteFor(c: Choices): Note | null {
+/** What was decided in a facet, for its folded paper: "Tribuna Gold", "3 people", "Up to €90", "A · B · C". */
+function noteFor(facet: number, c: Choices): string | null {
   const party = list(c.party);
   const budget = Number(c.budget);
-  const hasBudget = Number.isFinite(budget) && budget > 0;
-  if (party.length || hasBudget) {
-    const people = partySize(party);
-    return {
-      short: [party.length ? `${people} ppl` : "", hasBudget ? `€${budget}` : ""].filter(Boolean).join(" · "),
-      long: [party.join(" "), hasBudget ? `up to €${budget} each` : ""].filter(Boolean).join(" · "),
+  const plan = list(c.plan).filter((id) => typeById(id));
+  const pick = typeById(c.pick ?? c.decoder)?.name;
+  const people = party.length ? `${partySize(party)} ${partySize(party) === 1 ? "person" : "people"}` : null;
+  const money = Number.isFinite(budget) && budget > 0 ? `Up to €${budget}` : null;
+  const steps = plan.length ? plan.map((_, i) => "ABC"[i]).join(" · ") : null;
+  const order = [
+    [pick, people, money, steps],
+    [people, money, pick, steps],
+    [money, people, pick, steps],
+    [steps, pick, people, money],
+    [steps],
+  ][facet];
+  return order.find(Boolean) ?? null;
+}
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The phone's own size: the facets are drawn to it. */
+function usePhoneSize() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, size] as const;
+}
+
+/**
+ * One facet of the crane: a triangle of paper hinged on the crease. state "shut" = folded up and away,
+ * "ajar" = an answer is on its way, "open" = the page lives in it. Children stay mounted in every state.
+ * Its content is fitted to the triangle: every block is kept as wide as the paper is at its lower edge;
+ * content that cannot fit makes the facet open wider (roomy) and scroll.
+ */
+function Facet({ g, index, state, fitKey, children }: { g: Geo; index: number; state: "shut" | "ajar" | "open"; fitKey: string; children: ReactNode }) {
+  const inside = useRef<HTMLDivElement>(null);
+  const [roomyKey, setRoomyKey] = useState<string | null>(null);
+  const roomy = roomyKey === fitKey;
+
+  useEffect(() => {
+    const root = inside.current;
+    const body = root?.firstElementChild as HTMLElement | null;
+    if (!root || !body) return;
+    let raf = 0;
+    const blocks = () => {
+      const out: HTMLElement[] = [];
+      body.querySelectorAll<HTMLElement>(":scope > .slip, :scope > .turn:not([hidden]) .sheet > *").forEach((el) => {
+        if (el.classList.contains("actions--tip") || el.classList.contains("sheet__fold") || !el.offsetParent) return;
+        if (el.hasAttribute("data-taper")) out.push(...(Array.from(el.children) as HTMLElement[]));
+        else out.push(el);
+      });
+      return out;
     };
-  }
-  const plan = list(c.plan).map((id) => typeById(id)?.name).filter(Boolean) as string[];
-  if (plan.length) {
-    return { short: plan.map((_, i) => "ABC"[i]).filter(Boolean).join(" · "), long: plan.slice(0, 3).map((n, i) => `${"ABC"[i]} ${lastWord(n)}`).join(" · ") };
-  }
-  const pick = typeById(c.pick ?? c.first)?.name;
-  if (pick) return { short: lastWord(pick), long: `${pick} first` };
-  const pri = list(c.priorities);
-  if (pri.length) return { short: pri[0], long: pri.slice(0, 3).join(" · ") };
-  return null;
+    const bottomOf = (el: HTMLElement) => {
+      let y = el.offsetHeight;
+      for (let n: HTMLElement | null = el; n && n !== root; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+      return y;
+    };
+    const run = () => {
+      raf = 0;
+      const items = blocks();
+      if (roomy) {
+        for (const el of items) if (el.style.maxWidth) el.style.maxWidth = "";
+        return;
+      }
+      let lowest = 0;
+      for (let pass = 0; pass < 4; pass++) {
+        let changed = false;
+        lowest = 0;
+        for (const el of items) {
+          const bottom = bottomOf(el);
+          lowest = Math.max(lowest, bottom);
+          const w = Math.max(96, Math.floor(Math.min(g.W - 36, widthAt(g, bottom + 4) - 26)));
+          if (Math.abs((parseFloat(el.style.maxWidth) || 0) - w) > 1) {
+            el.style.maxWidth = `${w}px`;
+            changed = true;
+          }
+        }
+        if (!changed) break;
+      }
+      const tip = body.querySelector(".turn:not([hidden]) .actions--tip");
+      if (lowest > (tip ? g.tipT - 10 : g.ht - 64)) setRoomyKey(fitKey);
+    };
+    const schedule = () => {
+      raf ||= requestAnimationFrame(run);
+    };
+    const mo = new MutationObserver(schedule);
+    mo.observe(body, { childList: true, subtree: true, characterData: true, attributes: true });
+    void document.fonts?.ready.then(schedule);
+    schedule();
+    return () => {
+      mo.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [g, fitKey, roomy]);
+
+  return (
+    <section
+      className="facet"
+      data-state={state}
+      data-roomy={roomy || undefined}
+      aria-label={`Fold ${index + 1}: ${FACETS[index].name}`}
+      inert={state !== "open"}
+      style={{ "--paper": `var(--paper-${index + 1})`, "--paper-shade": `var(--paper-${index + 1}-shade)` } as CSSProperties}
+    >
+      <div className="facet__tri">
+        <div className="facet__back" aria-hidden />
+        <div className="facet__in" ref={inside}>
+          <div className="facet__body">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export function Crane() {
   const sessionId = useSessionId();
+  const [phoneRef, size] = usePhoneSize();
   const [messages, setMessages] = useState<Msg[]>([]);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [focused, setFocused] = useState(false);
   const [interrupt, setInterrupt] = useState<{ text: string; priorities: string[] } | null>(null);
-  /** The segment the user reopened to look at; null follows the newest turn. */
-  const [view, setView] = useState<number | "booked" | null>(null);
-  /** What each closed segment decided, written when the next turn is asked for. */
-  const [notes, setNotes] = useState<(Note | null)[]>([]);
+  const [queue, setQueue] = useState<Queue | null>(null);
+  /** The facet the user reopened to look at; null follows the newest answer. */
+  const [view, setView] = useState<number | null>(null);
+  /** What each folded facet decided, written when the next answer is asked for. */
+  const [notes, setNotes] = useState<(string | null)[]>([]);
   const [booked, setBooked] = useState<Booked | null>(null);
-  /** The ending: panels fold shut, the crane folds itself back and flies, the confirmation is left. */
-  const [outro, setOutro] = useState<"none" | "closing" | "flying" | "done">("none");
+  /** We start outside the crane; a beat later we are in it. */
+  const [entered, setEntered] = useState(false);
+  /** …and once the fly-in has landed, the first facet may open. */
+  const [inside, setInside] = useState(false);
+  /** The ending: every facet folds shut, the crane re-forms and is sent into the event, the confirmation stays. */
+  const [outro, setOutro] = useState<"none" | "closing" | "sending" | "done" | "still">("none");
   const outroRef = useRef(false);
-  const queueNo = useRef<number | null>(null);
-  const bandRef = useRef<HTMLDivElement>(null);
-  const roomRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
   const history = useRef<Msg[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -160,35 +301,42 @@ export function Crane() {
   const sheetDefaults = useRef(new Map<string, Record<string, unknown>>());
 
   const toolProvider = useMemo(() => (sessionId ? makeToolProvider(sessionId) : null), [sessionId]);
+  const g = useMemo(() => (size ? measure(size.w, size.h) : null), [size]);
 
   useEffect(() => {
     draftRef.current = draft;
   }, [draft]);
 
-  const send = useCallback(async (text: string, opts: { hidden?: boolean; model?: string; turn?: boolean } = {}) => {
+  useEffect(() => {
+    if (!sessionId) return;
+    const slow = !reducedMotion();
+    const a = setTimeout(() => setEntered(true), slow ? 1250 : 0);
+    const b = setTimeout(() => setInside(true), slow ? 1250 + 640 : 0);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [sessionId]);
+
+  const send = useCallback(async (text: string, opts: { hidden?: boolean; model?: string; turn?: boolean; typed?: boolean } = {}) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
-    // Each segment that has turns is labelled with what its controls say right now.
-    const closing = bySegment(history.current);
-    setNotes((before) =>
-      closing.segments.map((turns, i) => {
-        if (i === 0 && before[0]) return before[0]; // the number you drew stays on the ticket
+    // Every facet that has an answer is labelled with what its controls say right now.
+    const closing = place(history.current, null);
+    setNotes(
+      closing.facets.map((turns, i) => {
         const c: Choices = {};
         for (const t of turns) {
           if (t.reply) Object.assign(c, readChoices(sheetDefaults.current.get(t.reply.id)), readChoices(sheetState.current.get(t.reply.id)));
         }
-        if (i === 0 && queueNo.current) {
-          const no = `No. ${queueNo.current.toLocaleString("en-US")}`;
-          return { short: no, long: `${no} in line` };
-        }
-        return noteFor(c);
+        return turns.length ? noteFor(i, c) : null;
       }),
     );
     setView(null);
 
-    const user: Msg = { id: newId(), role: "user", content: text, model: opts.model, hidden: opts.hidden, turn: opts.turn };
+    const user: Msg = { id: newId(), role: "user", content: text, model: opts.model, hidden: opts.hidden, turn: opts.turn, typed: opts.typed };
     const reply: Msg = { id: newId(), role: "assistant", content: "" };
     // A reply cut short by an interruption stays on screen but leaves the model's history.
     const convo = [...history.current.filter((m) => m.role === "user" || m.content), user];
@@ -293,8 +441,8 @@ export function Crane() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId }),
         });
-        const pos = (await res.json()) as { yourTurn?: boolean; n?: number };
-        if (typeof pos.n === "number") queueNo.current = pos.n;
+        const pos = (await res.json()) as Queue;
+        if (alive && typeof pos.n === "number") setQueue(pos);
         if (alive && pos.yourTurn && !turnHandled.current) {
           turnHandled.current = true;
           onTurn();
@@ -303,6 +451,7 @@ export function Crane() {
         /* the next poll tries again */
       }
     };
+    void poll();
     const t = setInterval(poll, POLL_MS);
     return () => {
       alive = false;
@@ -310,30 +459,7 @@ export function Crane() {
     };
   }, [sessionId, onTurn]);
 
-  // Inside the open segment: while an answer arrives, follow it; once it is in, show the new sheet
-  // from its top (the reveal and the ladder are taller than the screen).
-  useEffect(() => {
-    const feed = roomRef.current?.querySelector('.fold-panel[data-open="true"] .feed');
-    if (!feed) return;
-    if (streamingId || error) {
-      feed.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "end" });
-      return;
-    }
-    const sheets = feed.querySelectorAll(".sheet");
-    const last = sheets[sheets.length - 1];
-    const t = setTimeout(() => last?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-    return () => clearTimeout(t);
-  }, [messages.length, streamingId, error]);
-
-  // A folded segment opened again starts from its top, where the label of what was decided is.
-  useEffect(() => {
-    if (view === null) return;
-    const feeds = roomRef.current?.querySelectorAll(".fold-panel > .feed");
-    const feed = feeds?.[view === "booked" ? feeds.length - 1 : view];
-    if (feed) feed.scrollTop = 0;
-  }, [view]);
-
-  // "Take them" went through (TurnReveal says so): fold everything shut, let the crane fly, leave the confirmation.
+  // "Take them" went through (TurnReveal says so): fold every facet shut, send the crane, leave the confirmation.
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const onTaken = (e: Event) => {
@@ -344,23 +470,16 @@ export function Crane() {
       outroRef.current = true;
       setNotes((n) => {
         const next = [...n];
-        next[LAST] = { short: "Taken", long: detail.seats };
+        next[LAST] = "Taken";
         return next;
       });
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setOutro("done");
-        setView("booked");
+      if (reducedMotion()) {
+        setOutro("still");
         return;
       }
-      const flight = window.matchMedia("(min-width: 960px)").matches ? 2950 : 2450;
       setOutro("closing");
-      timers.push(setTimeout(() => setOutro("flying"), 520));
-      timers.push(
-        setTimeout(() => {
-          setOutro("done");
-          setView("booked");
-        }, 520 + flight),
-      );
+      timers.push(setTimeout(() => setOutro("sending"), 760));
+      timers.push(setTimeout(() => setOutro("done"), 760 + 4200));
     };
     window.addEventListener("crane:taken", onTaken);
     return () => {
@@ -408,7 +527,7 @@ export function Crane() {
     const lastUser = [...history.current].reverse().find((m) => m.role === "user");
     if (!lastUser) return;
     history.current = history.current.filter((m) => m.id !== lastUser.id);
-    void send(lastUser.content, { hidden: lastUser.hidden, model: lastUser.model, turn: lastUser.turn });
+    void send(lastUser.content, { hidden: lastUser.hidden, model: lastUser.model, turn: lastUser.turn, typed: lastUser.typed });
   };
 
   const submit = (e: React.FormEvent) => {
@@ -418,7 +537,7 @@ export function Crane() {
     setDraft("");
     const choices = collectChoices();
     const extra = Object.keys(choices).length ? `\n\n(Current choices: ${JSON.stringify(choices)})` : "";
-    void send(text, { model: text + extra });
+    void send(text, { model: text + extra, typed: true });
   };
 
   /** A starter line, sent exactly like a typed wish. */
@@ -426,201 +545,174 @@ export function Crane() {
     if (streamingId) return;
     const choices = collectChoices();
     const extra = Object.keys(choices).length ? `\n\n(Current choices: ${JSON.stringify(choices)})` : "";
-    void send(text, { model: text + extra });
+    void send(text, { model: text + extra, typed: true });
   };
 
-  const { segments, latest } = useMemo(() => bySegment(messages), [messages]);
-  // The crane stays folded until the first answer starts to arrive, then it opens.
-  const opened = !!error || messages.some((m) => m.role === "assistant" && m.content);
-  const ending = outro === "closing" || outro === "flying";
-  const shown: number | "booked" | null = ending ? null : !opened ? null : view === "booked" && !booked ? latest : (view ?? latest);
-  const reviewing = typeof shown === "number" && (shown !== latest || (outro === "done" && view !== null));
+  const { facets, latest, pending } = useMemo(() => place(messages, streamingId), [messages, streamingId]);
+  const ending = outro !== "none";
+  /** The facet that should be open now. */
+  const target = !inside || ending ? null : (view ?? latest);
+  const targetTurn = target === null ? undefined : facets[target].at(-1);
+  const key = `${target}:${targetTurn?.reply?.id ?? ""}:${error && target === latest ? "error" : ""}`;
+  // What is on screen runs one fold behind: the open facet hinges shut first, then the next one opens.
+  const [live, setLive] = useState<{ key: string; target: number | null; turn?: string; error: boolean }>({ key: "", target: null, error: false });
+  useEffect(() => {
+    if (live.key === key) return;
+    const next = { key, target, turn: targetTurn?.reply?.id, error: !!error && target === latest };
+    const t = setTimeout(() => setLive(next), reducedMotion() ? 0 : FOLD_MS);
+    return () => clearTimeout(t);
+  }, [key, live.key, target, targetTurn?.reply?.id, error, latest]);
+  const folding = live.key !== key;
+  const reviewing = view !== null && view !== latest;
 
-  // First screen only: the ticket, the question, and three ways to begin.
-  const showStarters =
-    !streamingId && !error && !interrupt && messages.length === 2 && messages[0].content === KICKOFF && !!messages[1].content;
+  const shownTurn = (i: number) => (i === live.target ? facets[i].find((t) => t.reply?.id === live.turn) : undefined) ?? (i === live.target && folding ? undefined : facets[i].at(-1));
+  const lidTurn = live.target === null ? undefined : shownTurn(live.target);
+  const lidTitle = live.target === null ? "" : live.error ? "That fold slipped." : (leadOf(lidTurn?.reply?.content) ?? FACETS[live.target].title);
+
+  const items: FanItem[] = FACETS.map((f, i) => ({ name: f.name, note: notes[i] ?? undefined, ready: facets[i].some((t) => t.reply?.content) }));
+  /** The colour of the sheet around the open facet; the ending fades to the night the crane flies in. */
+  const paper = ending ? 3 : (target ?? live.target ?? 0) + 1;
+  const ahead = queue?.ahead ?? null;
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  const showStarters = focused && !draft && !streamingId && !ending && messages.filter((m) => m.role === "user").length < 2;
 
   return (
-    <main className="stage">
-      <Board />
+    <main className="desk">
+      <aside className="eventcard" aria-hidden>
+        <p className="eventcard__band">Festival Lumen</p>
+        <p className="eventcard__where">Arena Dorsale · Sat 14 June</p>
+        <p className="eventcard__line">Crane folds your wish while you wait in the queue, and holds your seats the moment your turn comes.</p>
+        <p className="eventcard__foot">Built with OpenUI</p>
+      </aside>
 
-      <div className="phone phone--folds" data-outro={outro} data-fresh={messages.length <= 2}>
-        <header className="mast mast--folds">
-          <div className="mast__row">
-            <span className="brand">Crane</span>
-            <span className="mast__event">Festival Lumen · Arena Dorsale</span>
-          </div>
-          <nav className="segnav" aria-label="Your wish, fold by fold">
-            {SEGMENT_NAMES.map((name, i) => {
-              const has = opened && segments[i].length > 0;
-              const state = shown === i ? "open" : has ? "done" : "next";
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  className="segnav__item"
-                  data-state={state}
-                  aria-current={shown === i ? "step" : undefined}
-                  disabled={!has || ending}
-                  onClick={() => setView(i === latest && outro !== "done" ? null : i)}
-                >
-                  <span className="segnav__name">
-                    <b>{i + 1}</b>
-                    {name}
-                  </span>
-                  <span className="segnav__note">{has && shown !== i ? (notes[i]?.short ?? "") : ""}</span>
-                </button>
-              );
-            })}
-          </nav>
-          <div className="fold-band" ref={bandRef} />
+      <div
+        className="phone"
+        ref={phoneRef}
+        data-outro={outro}
+        data-entered={entered || undefined}
+        style={{ ...(g ? geoVars(g) : {}), "--paper": `var(--paper-${paper})`, "--paper-shade": `var(--paper-${paper}-shade)`, "--on-paper": `var(--on-paper-${paper})` } as CSSProperties}
+      >
+        <header className="top">
+          <span className="brand">Crane</span>
+          <p className="queue" data-turn={queue?.yourTurn || undefined} aria-live="polite">
+            {queue?.yourTurn ? <b>Your turn</b> : ahead !== null ? <b>{fmt(ahead)} ahead</b> : <b>In line</b>}
+            <span>
+              {queue?.yourTurn || !queue?.n ? "Festival Lumen" : `No. ${fmt(queue.n)}`}
+              {!queue?.yourTurn && queue?.eta ? ` · about ${queue.eta} min` : ""}
+            </span>
+          </p>
         </header>
 
-        <div className="folds" ref={roomRef}>
-          {!opened ? <p className="folds__wait">Joining the queue</p> : null}
-          {interrupt ? (
-            <div className="interrupt" role="alert">
-              <strong className="interrupt__title">It&apos;s your turn</strong>
-              <p className="interrupt__text">{interrupt.text}</p>
-              {interrupt.priorities.length ? (
-                <div className="field">
-                  <div className="field__label">What matters most</div>
-                  <div className="rank">
-                    {interrupt.priorities.slice(0, 3).map((p, i) => (
-                      <span key={p} className="chip" aria-pressed="true">
-                        <span className="rank__badge">{i + 1}</span>
-                        {p}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
+        <div className="lid" data-up={live.target !== null && !folding ? true : undefined}>
+          <div className="lid__paper" aria-hidden />
+          {live.target !== null ? (
+            <div className="lid__text" key={live.key} data-len={lidTitle.length > 44 ? "long" : lidTitle.length > 28 ? "mid" : "short"}>
+              <small>
+                {reviewing ? `Fold ${live.target + 1} · looking back` : `Fold ${live.target + 1} of ${FACETS.length}`}
+              </small>
+              <h1>{lidTitle}</h1>
             </div>
           ) : null}
-
-          {segments.map((turns, i) => (
-            <section key={i} className="fold-panel" data-open={shown === i} aria-label={SEGMENT_NAMES[i]} inert={shown !== i}>
-              <div className="feed">
-                {reviewing && shown === i ? (
-                  <div className="review">
-                    <span className="review__what">
-                      Fold {i + 1} of {SEGMENTS}
-                      {notes[i] ? <b>{notes[i]?.long}</b> : null}
-                    </span>
-                    <button type="button" className="btn-quiet" onClick={() => setView(outro === "done" ? "booked" : null)}>
-                      {outro === "done" ? "Back to your booking" : `Back to ${SEGMENT_NAMES[latest].toLowerCase()}`}
-                    </button>
-                  </div>
-                ) : null}
-                {turns.map(({ user, reply }) => (
-                  <Fragment key={reply?.id ?? user?.id}>
-                    {user && !user.hidden ? <p className="wish">{user.content}</p> : null}
-                    {!reply ? null : reply.content ? (
-                      <Renderer
-                        library={library}
-                        response={reply.content}
-                        isStreaming={reply.id === streamingId}
-                        toolProvider={toolProvider}
-                        queryLoader={null}
-                        onAction={onAction}
-                        onStateUpdate={(state) => sheetState.current.set(reply.id, state)}
-                        onParseResult={(r) => r?.stateDeclarations && sheetDefaults.current.set(reply.id, r.stateDeclarations)}
-                      />
-                    ) : (
-                      <section className="sheet sheet--blank" aria-label="Crane is answering">
-                        <div className="sheet__fold" aria-hidden />
-                        <div className="blank-line" />
-                        <div className="blank-line" />
-                        <div className="blank-line blank-line--mid" />
-                        <div className="blank-line blank-line--short" />
-                      </section>
-                    )}
-                  </Fragment>
-                ))}
-                {error && i === latest ? (
-                  <div className="oops" role="alert">
-                    <p>{error} Your choices are still here.</p>
-                    <button type="button" onClick={retry}>
-                      Try again
-                    </button>
-                  </div>
-                ) : null}
-                {showStarters && i === 0 ? (
-                  <div className="starters">
-                    <div className="field__label">
-                      Say it your way <span className="field__hint">or start here</span>
-                    </div>
-                    {STARTERS.map((line) => (
-                      <button key={line} type="button" className="starter" onClick={() => ask(line)}>
-                        {line}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </section>
-          ))}
-
-          {booked ? (
-            <section className="fold-panel" data-open={shown === "booked"} aria-label="Your booking" inert={shown !== "booked"}>
-              <div className="feed">
-                <section className="sheet">
-                  <p className="say say--lead">They&apos;re yours. See you at the arena.</p>
-                  <dl className="receipt">
-                    <div className="receipt__seats">
-                      <dt>Your seats</dt>
-                      <dd>{booked.seats}</dd>
-                    </div>
-                    <div>
-                      <dt>Ticket</dt>
-                      <dd>{booked.name}</dd>
-                    </div>
-                    <div>
-                      <dt>Total</dt>
-                      <dd>€{Math.round(Number(booked.total) || 0)}</dd>
-                    </div>
-                    <div>
-                      <dt>Booking ref</dt>
-                      <dd>{booked.ref ?? "…"}</dd>
-                    </div>
-                    <div>
-                      <dt>When</dt>
-                      <dd>Sat 14 June</dd>
-                    </div>
-                  </dl>
-                  <p className="say">Your wish stays saved for the next drop.</p>
-                  <p className="say say--note">Demo: no payment taken.</p>
-                  {booked.elapsed ? (
-                    <p className="metric">
-                      From your turn to your seats <strong>{booked.elapsed} s</strong>
-                    </p>
-                  ) : null}
-                </section>
-              </div>
-            </section>
-          ) : null}
         </div>
+
+        {g ? <Fan g={g} items={items} open={target} onPick={(i) => !ending && setView(i === latest ? null : i)} /> : null}
+
+        {g
+          ? facets.map((turns, i) => {
+              const shown = shownTurn(i);
+              const showError = live.error && i === live.target;
+              const state = folding || target !== i ? "shut" : pending && !reviewing && !showError ? "ajar" : "open";
+              return (
+                <Facet key={i} g={g} index={i} state={state} fitKey={`${showError ? "error" : (shown?.reply?.id ?? "")}`}>
+                  {reviewing && i === view ? (
+                    <button type="button" className="slip slip--back" onClick={() => setView(null)}>
+                      Back to fold {latest + 1}, {FACETS[latest].name.toLowerCase()}
+                    </button>
+                  ) : shown?.user?.typed && !showError ? (
+                    <p className="slip">{shown.user.content}</p>
+                  ) : null}
+                  {turns.map(({ reply }) =>
+                    reply ? (
+                      <div key={reply.id} className="turn" hidden={showError || reply.id !== shown?.reply?.id} data-lead={leadOf(reply.content) ? "lid" : undefined}>
+                        {reply.content ? (
+                          <Renderer
+                            library={library}
+                            response={reply.content}
+                            isStreaming={reply.id === streamingId}
+                            toolProvider={toolProvider}
+                            queryLoader={null}
+                            onAction={onAction}
+                            onStateUpdate={(state) => sheetState.current.set(reply.id, state)}
+                            onParseResult={(r) => r?.stateDeclarations && sheetDefaults.current.set(reply.id, r.stateDeclarations)}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null,
+                  )}
+                  {showError ? (
+                    <div className="turn">
+                      <section className="sheet sheet--oops" role="alert">
+                        <p className="say">{error}</p>
+                        <p className="say say--note">Your choices are still here.</p>
+                        <div className="actions actions--tip">
+                          <button type="button" className="btn-primary tip" onClick={retry}>
+                            <span className="tip__label">Try again</span>
+                            <svg className="tip__arrow" viewBox="0 0 24 40" aria-hidden>
+                              <path d="M12 2v32M3 26l9 9 9-9" />
+                            </svg>
+                          </button>
+                        </div>
+                      </section>
+                    </div>
+                  ) : null}
+                </Facet>
+              );
+            })
+          : null}
+
+        {interrupt ? (
+          <div className="interrupt" role="alert">
+            <strong className="interrupt__title">It&apos;s your turn</strong>
+            <p className="interrupt__text">{interrupt.text}</p>
+          </div>
+        ) : null}
+
+        {showStarters ? (
+          <div className="starters">
+            {STARTERS.map((line) => (
+              <button key={line} type="button" className="starter" onMouseDown={(e) => e.preventDefault()} onClick={() => ask(line)}>
+                {line}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <form className="composer" onSubmit={submit}>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Tell Crane what you'd like…"
-            aria-label="Your wish"
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder="Or say it your way…"
+            aria-label="Tell Crane in your own words"
           />
-          <button type="submit" disabled={!draft.trim() || !!streamingId}>
-            Fold
+          <button type="submit" disabled={!draft.trim() || !!streamingId} aria-label="Fold it in">
+            <svg viewBox="0 0 20 20" aria-hidden>
+              <path d="M4 10h12M11 5l5 5-5 5" />
+            </svg>
           </button>
         </form>
-      </div>
 
-      <FoldCrane
-        mode={outro !== "none" && outro !== "closing" ? "fly" : opened ? "flat" : "crane"}
-        active={outro === "none" && typeof shown === "number" ? shown : -1}
-        reached={opened ? latest : -1}
-        band={bandRef}
-        room={roomRef}
-      />
+        <div className="intro" aria-hidden={entered}>
+          <KamiCrane />
+          <p>
+            <b>Joining the queue</b>
+            <span>Festival Lumen · Arena Dorsale</span>
+          </p>
+        </div>
+
+        {booked && outro !== "none" && outro !== "closing" ? <Finale booked={booked} still={outro !== "sending"} /> : null}
+      </div>
     </main>
   );
 }

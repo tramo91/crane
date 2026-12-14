@@ -1,678 +1,628 @@
+@import "./theme.css";
+
 /* ==========================================================================
-   Crane · printed-ticket system ("contrast")
+   Crane · inside the paper crane
    --------------------------------------------------------------------------
-   Graphite ground, paper-white printed matter, ONE cobalt accent.
-   - Graphite (--ground) is the interface: text, controls, hairline rules (--rule).
-   - Paper-white (--stock) is anything printed: the ticket, the arena plan, the
-     row of the plan that is yours, a pressed chip, the error slip.
-   - Cobalt (--accent) is kept for three things only: what is live (queue, hold
-     timer, "it's your turn"), THE primary button of the turn, and your sector/seats.
-   - Sharp corners everywhere (only the phone frame is rounded). No shadows, no
-     gradients as decoration, no glass. Rules: 1px hairline, 1.5-2px for a heading rule.
-   - Type: Archivo (width axis: condensed 62% for numerals and big titles, 88% for
-     headlines, 110-125% for the wordmark and buttons), IBM Plex Mono uppercase for labels.
-   - The paper crane (PaperCrane.tsx) is the only folded, pink object.
+   The screen IS the crane. Each answer of the model lives inside one triangular
+   facet of paper that hinges open from the crease; the facets already folded and
+   the ones still to come are wedges of a fan around the same apex.
+   Every colour, face and texture is a token in theme.css. Corners are sharp,
+   shadows are hard cuts (never blurred), nothing is rounded but the phone.
 
-   CLASS LIST (class → what it is → expected markup)
+   SHELL (Crane.tsx)
+   .desk              page root: a quiet paper surface. <main.desk><aside.eventcard/><div.phone/></main>
+   .eventcard         small event card on the desk (desktop only).
+   .phone             the crane's inside. Sets the geometry variables (--y0 crease, --ht facet height,
+                      --e overhang, --tip-t/--tip-w action tip, --roomy-t) and --paper (open facet's colour).
+                      data-entered once we are inside, data-outro="none|closing|sending|done|still".
+   .top               <header.top><span.brand/><p.queue><b>4,811 ahead</b><span>No. 4,812 · about 14 min</span></p>
+   .lid               the flap folded up above the crease; carries the question.
+                      <div.lid data-up><div.lid__paper/><div.lid__text data-len><small>Fold 1 of 5</small><h1/></div>
+   .fan               Fan.tsx: <button.wedge data-kind="open|big|sliver|even"> ×5 (clip-path set inline) +
+                      <span.wedge-label data-kind data-side><b>2</b><span>Who</span></span> ×5
+   .facet             Crane.tsx Facet: one per step, ALL mounted. data-state="shut|ajar|open", data-roomy.
+                      <section.facet><div.facet__tri><div.facet__back/><div.facet__in><div.facet__body>
+                        (.slip) <div.turn [hidden] data-lead="lid"> RENDERER </div> … </div></div></div>
+                      shut = folded up over the lid (-180deg), ajar = an answer is arriving, open = flat.
+   .slip              a strip of paper at the top of a facet: what the user typed, or .slip--back (button).
+   .interrupt         "It's your turn": a coral flap that drops over the top.
+   .composer          <form.composer><input><button/></form>, .starters > .starter ×3 above it on focus.
+   .intro             the crane from outside, before we are in. .finale: see Finale.tsx.
 
-   Folds: the app shell (Crane.tsx + FoldCrane.tsx). The crane is the stage.
-   .stage             page root. <main.stage><aside.board/><div.phone.phone--folds/><svg.foldcrane/></main>
-   .foldcrane         ONE fixed svg over the page: all the pink paper. Folded crane in the middle of the
-                      phone -> unfolds into the band (.fold-band) -> at the end folds back and flies to
-                      .board__name (desktop) or up and out (phone). Never put content in it.
-   .phone--folds      data-outro="none|closing|flying|done", data-fresh on the first screen.
-   .mast--folds       <header.mast.mast--folds><div.mast__row><span.brand/><span.mast__event/></div>
-                      <nav.segnav/> <div.fold-band/></header>
-   .segnav            the five segments (Queue, Wish, Tickets, Plan, Seats).
-                      <button.segnav__item data-state="next|open|done"><span.segnav__name><b>2</b>Wish</span>
-                      <span.segnav__note>3 ppl · €90</span></button>  (note = what was decided, shown above the name)
-   .fold-band         empty strip; FoldCrane lays the unfolded paper on it. Its lower edge is the hinge.
-   .folds             the room under the band (perspective). Holds every .fold-panel, the .interrupt, .folds__wait.
-   .fold-panel        one per segment, ALL mounted (Renderer state survives), data-open="true" on one.
-                      <section.fold-panel data-open inert><div.feed> (.review) .wish .sheet … </div></section>
-                      Shut = hinged away at the top edge, 420ms; open = 620ms after the old one has shut.
-   .review            top of a segment opened again. <div.review><span.review__what>Fold 2 of 5<b>…</b></span>
-                      <button.btn-quiet>Back to plan</button></div>
-   .receipt           the printed slip left after the flight. <dl.receipt><div.receipt__seats><dt/><dd/></div> <div>×4
+   INSIDE A FACET (library.tsx + Moments.tsx; the Renderer's output)
+   .sheet             the answer. Its children are centred and fitted to the triangle by Facet (inline max-width).
+   .say               text. .say--lead goes on the lid (hidden in the sheet when [data-lead="lid"]). .say--note small.
+   .actions--tip      THE action: the coral tip of the facet. <div.actions.actions--tip><button.btn-primary.tip>
+                        <span.tip__label/><span.tip__sub/><svg.tip__arrow/></button></div>
+   .actions           without --tip: a row of .btn-quiet text buttons.
+   .field             labelled group: <div.field><div.field__label>… <span.field__hint/></div> control </div>
+   .chips / .chip     <button.chip aria-pressed>. A <span.chip> is a read-only tag. .chip--add = can be added.
+   .rank              chips tapped in order: <button.chip aria-pressed><span.rank__badge>1</span>Stage view</button>
+   .range             budget: <div.range style="--fill:45%"><div.range__value><small/><b>€90</b><small/></div>
+                        <input type=range><div.range__scale><span/><span/></div></div>
+   .party             folded paper people. <div.party><div.party__row(--base)><button.person(--group) aria-pressed>
+                        <span.person__figs><svg.fig data-kind data-on data-tone/>…<i.person__plus/></span>
+                        <span.person__name/></button>…</div><p.party__sum><small/><strong/><span/></p></div>
+   .seatmap           the arena (ArenaMap.tsx): path/rect.seatmap__sector(--low|--high|--floor)(.is-on|.is-sold),
+                      rect.seatmap__stage, text.seatmap__label(--on|--sold|--stage), circle.seatmap__seat
+   .pick              the sector you chose: <div.pick><small.pick__label/><div.pick__name><button.pick__step/>
+                        <strong/><button.pick__step/></div><span.pick__where/><span.pick__facts/></div>
+   .ladder            plan A, B, C: <ol.ladder (data-taper)><li.ladder__step data-rung="1" data-state="on|sold">
+                        <span.ladder__badge>A</span><div.ladder__body><strong/><span/></div>
+                        <span.ladder__tools><button.ladder__tool/></span> | <span.ladder__tag/> | <span.ladder__price/>
+                      .ladder--mini = one line per step.
+   .wishcard          the saved wish: .field__label, p.wishcard__who, p.wishcard__tags, ol.ladder--mini
+   .stub              queue ticket (TicketStub.tsx), only for a returning user: a slim strip here.
+   .reveal            your seats at your turn: <div.reveal data-open><svg.seatmap/><div.reveal__pop>
+                        <span.reveal__pin style="left;top;--i">14</span>…</div></div>
+   .metric            <p.metric>From your turn to your seats <strong>9 s</strong></p> (.metric--bar in the finale)
 
-   Frame (Frame.tsx, used by /preview only; Board is shared)
-   .stage             page root. <main.stage><aside.board/><div.phone/></main>
-   .board             desktop signage column (hidden under 960px): .board__kicker, .board__name,
-                      .board__line, dl.board__facts, .board__foot
-   .phone             phone frame on desktop, full screen under 480px. .phone--long (dev preview) grows.
-                      <div.phone> <header.mast> <div.feed> <form.composer>
-   .mast              masthead: <div.mast__text><span.brand/><span.mast__event/><span.pips/></div>
-                      <div.mast__crane><PaperCrane stage={0..5}/></div>
-   .pips / .pip       fold counter. <span.pips><i.pip data-on/> ×5 <span.pips__count>Fold 2/5</span>
-   .feed              scrolling column of turns
-   .wish              what the user said: a quoted line, right aligned, not a bubble. <p.wish>
-   .starters          first screen only, pinned to the bottom of the feed.
-                      <div.starters><div.field__label/><button.starter> ×3
-   .composer          <form.composer><input><button>Fold</button></form>
-
-   Sheet and text
-   .sheet             ONE per AI turn, flat on the ground. <section.sheet><div.sheet__fold aria-hidden/>…
-                      (.sheet__fold is not drawn in this system)
-   .sheet--blank      answer arriving: lines print themselves in, no spinner.
-                      <section.sheet.sheet--blank><div.blank-line/> … (.blank-line--mid, --short)
-   .say               body text. .say--lead the one question. .say--note small print (mono).
-   .field             a labelled group. <div.field><div.field__label>Who is coming
-                      <span.field__hint>tap in order</span></div> …control… </div>
-   .oops              model error slip (paper). <div.oops role=alert><p>…</p><button>Try again</button>
-   .metric            proof line. <p.metric>From your turn to your seats <strong>9 s</strong></p>
-
-   Moment 1
-   .stub              the queue ticket, see TicketStub.tsx. data-turn when it is your turn.
-                      .stub__track style="--done:12%" is the queue already walked.
-
-   Moment 2
-   .chips             wrap of chips. <div.chips role=group>
-   .chip              <button.chip aria-pressed="true|false">2 adults</button>
-                      pressed = paper-white on graphite. .chip--add (dashed) for "+ child" options.
-                      A <span.chip> without aria-pressed is a read-only tag.
-   .range             budget slider. <div.range style="--fill:45%">
-                        <div.range__value><small>up to</small>€90</div>
-                        <input type=range min max value>
-                        <div.range__scale><span>€40</span><span>€150</span></div></div>
-   .rank              priorities tapped in order. <div.rank role=group>
-                        <button.chip aria-pressed=true><span.rank__badge>1</span>Stage view</button>
-                      empty badge = dashed square waiting for a number.
-   .btn-primary       THE action of the turn: cobalt, full width, arrow. <button.btn-primary>
-   .btn-quiet         secondary, mono underlined text. <button.btn-quiet>
-   .actions           stack for the two. <div.actions><button.btn-primary/><button.btn-quiet/>
-
-   Moment 3
-   .decoder           departure board. <table.decoder><thead><tr><th>…</thead><tbody>
-                        <tr aria-selected="true"> = paper row with a cobalt bar
-                        <td><strong>Type</strong><small>where</small></td> … <td.decoder__price>89</td>
-   .seatmap           printed plan on paper. <svg.seatmap viewBox> with
-                        <path.seatmap__sector> ×12 (.is-on cobalt, .is-sold hatched via #crane-hatch),
-                        <rect.seatmap__stage>, <text.seatmap__label> (--on, --sold, --stage),
-                        <circle.seatmap__seat>, <path.seatmap__mark> registration corners
-
-   Moment 4
-   .ladder            boarding-pass rows. <ol.ladder><li.ladder__step data-state="on|sold|"(empty)>
-                        <span.ladder__badge>A</span>
-                        <div.ladder__body><strong>Tribuna Gold</strong><span>where · €89</span></div>
-                        <span.ladder__tag>sold out</span>   (optional)
-                      on = paper row, cobalt badge. sold = hatched, struck through live.
-
-   Moment 5
-   .reveal            the folded plan. <div.reveal data-open="true|false">
-                        <div.reveal__fold>
-                          <div.reveal__panel><div.reveal__slice>MAP</div>
-                            <div.reveal__panel><div.reveal__slice>MAP</div>
-                              <div.reveal__panel><div.reveal__slice>MAP</div></div></div></div>
-                          <div.reveal__pop>
-                            <span.reveal__pin style="left:..%;top:..%">14</span> …
-                            <span.reveal__pin.reveal__pin--stage>STAGE</span>
-                          </div>
-                        </div></div>
-                      The three panels are NESTED (each hinges on the one above) and each slice
-                      holds the SAME map; CSS shows a third of it per panel. --panel-h = one panel.
-                      Pins stand up after the unfold (560ms).
-   .hold              <div.hold style="--left:96%"><span.hold__label>Seats held for you</span>
-                        <span.hold__time>7:42</span><span.hold__bar/></div>
-
-   Critical state
-   .interrupt         "It's your turn": a cobalt banner that drops from the top of the feed and sticks.
-                      <div.interrupt role=alert><strong.interrupt__title>It's your turn</strong>
-                        <p.interrupt__text>…</p> (optional .field with .rank inside) </div>
-
-   Dev
-   .sg-cap            caption between examples on /preview
+   Dev: .sg (the /preview page), .sg-card, .sg-cap
    ========================================================================== */
-
-:root {
-  --ground: #0e0e10;
-  --ground-raised: #17171a;
-  --rule: #2e2e33;
-  --type: #f3f2ee;
-  --type-dim: #9a9aa1;
-  --stock: #f3f2ee;
-  --stock-rule: #cfcec8;
-  --ink: #0e0e10;
-  --ink-dim: #64646b;
-  --accent: #2b45ff;
-  --board: #e7e6e1;
-  --grotesk: var(--font-archivo), "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, Menlo, monospace;
-}
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 body {
-  font-family: var(--grotesk);
-  color: var(--type);
-  background: var(--board);
+  font-family: var(--font-text);
+  color: var(--ink);
+  background: var(--desk);
   -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
 }
 button, input { font: inherit; color: inherit; border-radius: 0; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[hidden] { display: none !important; }
 
-/* Small caps label used across the system. */
-.board__kicker, .board__facts dt, .board__foot, .mast__event, .stub__event, .stub__label,
-.stub__cell, .stub__code, .say--note, .wish::before, .composer input::placeholder {
-  font-family: var(--mono); font-size: 10.5px; line-height: 1.4;
-  text-transform: uppercase; letter-spacing: 0.09em;
-}
+/* ------------------------------------------------------------------ desk */
 
-/* Desktop: a signage column next to the phone. On a phone: full screen. */
-.stage {
-  min-height: 100%; display: flex; align-items: center; justify-content: center;
-  gap: clamp(40px, 7vw, 120px); padding: 24px;
+.desk {
+  position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 28px 20px; overflow: hidden;
+  background-color: var(--desk);
+  background-image: linear-gradient(115deg, rgba(255, 255, 255, 0.34) 0 38%, transparent 38%), linear-gradient(200deg, rgba(21, 34, 56, 0.035) 0 30%, transparent 30%);
 }
-.board { display: none; color: var(--ink); width: min(420px, 38vw); }
-@media (min-width: 960px) { .board { display: block; } }
-.board__kicker { display: flex; align-items: center; gap: 10px; }
-.board__kicker::before { content: ""; width: 28px; height: 10px; background: var(--accent); }
-.board__name {
-  margin: 18px 0 14px -0.05em;
-  font-size: clamp(96px, 12vw, 168px); line-height: 0.8; font-weight: 800; font-stretch: 62%;
-  text-transform: uppercase; letter-spacing: -0.02em;
+.eventcard {
+  display: none; position: absolute; left: max(36px, calc(50% - 590px)); bottom: 14vh; width: 252px;
+  background: var(--reverse); color: var(--ink); transform: rotate(-3deg); box-shadow: 7px 9px 0 rgba(21, 34, 56, 0.1);
 }
-.board__line { font-size: 22px; line-height: 1.2; font-weight: 500; letter-spacing: -0.01em; max-width: 14em; }
-.board__facts { margin-top: 44px; border-top: 2px solid var(--ink); }
-.board__facts div { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--stock-rule); }
-.board__facts dt { color: var(--ink-dim); }
-.board__facts dd { font-size: 15px; font-weight: 600; }
-.board__foot { margin-top: 18px; color: var(--ink-dim); }
+@media (min-width: 1100px) { .eventcard { display: block; } }
+.eventcard__band { background: var(--event-band); color: var(--on-event-band); padding: 12px 18px; font-weight: 800; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; }
+.eventcard__where { padding: 14px 18px 0; font-size: 12px; font-weight: 700; color: var(--soft); }
+.eventcard__line { padding: 8px 18px 0; font-size: 15px; line-height: 1.32; font-weight: 600; text-wrap: pretty; }
+.eventcard__foot { margin: 16px 18px 0; padding: 10px 0 14px; border-top: 1px dashed rgba(21, 34, 56, 0.35); font-size: 10px; font-weight: 700; letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--soft); }
+
+/* ------------------------------------------------------------------ phone */
 
 .phone {
-  width: 390px; height: min(844px, calc(100vh - 48px)); flex: none;
-  display: flex; flex-direction: column;
-  background: var(--ground);
-  border-radius: 36px; outline: 1px solid #000;
-  overflow: hidden;
+  position: relative; flex: none; isolation: isolate; overflow: hidden;
+  height: min(844px, calc(100dvh - 56px)); aspect-ratio: 390 / 844;
+  border-radius: 44px;
+  box-shadow: 0 0 0 9px var(--bezel), 0 0 0 10px #000, 0 46px 60px -34px rgba(20, 16, 8, 0.55);
+  color: var(--ink);
+  background-color: var(--paper);
+  /* the sheet we are inside, colour side out: two folded corners catch the light differently */
+  background-image:
+    linear-gradient(135deg, var(--paper-shade) 0 104px, transparent 104.5px),
+    linear-gradient(-125deg, rgba(255, 255, 255, 0.14) 0 74px, transparent 74.5px);
+  transition: background-color 380ms ease 120ms;
+  user-select: none;
+}
+.phone::after {
+  content: ""; position: absolute; inset: 0; z-index: 60; pointer-events: none;
+  background: var(--grain); opacity: var(--grain-opacity); mix-blend-mode: var(--grain-blend);
 }
 @media (max-width: 480px) {
-  .stage { padding: 0; }
-  .phone { width: 100%; height: 100dvh; border-radius: 0; outline: 0; }
+  .desk { padding: 0; display: block; }
+  .phone { width: 100%; height: 100dvh; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
 }
 
-/* Masthead: wordmark left, the crane right, casting a hard shadow on a raised strip. */
-.mast {
-  position: relative; flex: none; height: 152px;
-  display: flex; justify-content: space-between;
-  padding: 22px 20px 0; background: var(--ground-raised); border-bottom: 1px solid var(--rule);
-  --crane-shadow: #060607;
+.top {
+  position: absolute; inset: 0 0 auto 0; z-index: 8; pointer-events: none;
+  display: flex; justify-content: space-between; align-items: flex-start; padding: 22px 22px 0;
+  color: var(--on-paper); transition: color 300ms ease 200ms;
 }
-.mast__text { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 16px; }
-.brand { font-weight: 800; font-stretch: 125%; font-size: 21px; line-height: 1; text-transform: uppercase; letter-spacing: 0.01em; }
-.mast__event { color: var(--type-dim); }
-.mast__crane { position: absolute; right: 14px; top: 6px; width: 214px; }
-.mast__crane svg { display: block; width: 100%; height: auto; }
+.brand { font-family: var(--font-display); font-weight: var(--display-weight); font-size: 21px; line-height: 1; letter-spacing: -0.01em; }
+.queue { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-variant-numeric: tabular-nums; }
+.queue b { font-size: 15px; line-height: 1; font-weight: 800; }
+.queue span { font-size: 10.5px; line-height: 1; font-weight: 500; opacity: 0.86; }
 
-.feed { flex: 1; overflow-y: auto; padding: 20px 20px 24px; display: flex; flex-direction: column; gap: 22px; scrollbar-width: none; }
+/* ------------------------------------------------------------------ lid */
 
-/* What the user said: a quoted line with a cobalt rule, right aligned. */
-.wish {
-  align-self: flex-end; max-width: 86%;
-  border-left: 2px solid var(--accent); padding: 1px 0 2px 12px;
-  font-size: 15.5px; line-height: 1.4; font-weight: 500;
+.lid {
+  position: absolute; left: 0; right: 0; top: 0; height: var(--y0); z-index: 2;
+  transform-origin: 50% 100%; transform: perspective(1200px) rotateX(-90deg);
+  transition: transform 300ms cubic-bezier(0.5, 0, 0.9, 0.4);
+  filter: drop-shadow(0 -4px 0 var(--cut-deep));
 }
-.wish::before { content: "You"; display: block; margin-bottom: 3px; color: var(--type-dim); font-weight: 400; }
+.lid[data-up] { transform: perspective(1200px) rotateX(0deg); transition: transform 480ms cubic-bezier(0.2, 0.9, 0.3, 1.3) 60ms; }
+.lid__paper {
+  position: absolute; inset: 0;
+  clip-path: polygon(calc(-1 * var(--e)) 100%, calc(100% + var(--e)) 100%, 54% 44px);
+  background: linear-gradient(98deg, var(--reverse-shade) 0 51.5%, var(--reverse) 51.6%);
+}
+.lid::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: linear-gradient(#fff 0 1.6px, rgba(21, 34, 56, 0.4) 1.6px 2.3px, transparent 2.3px); }
+.lid__text {
+  position: absolute; left: 52.5%; top: 70px; width: min(260px, 70%); transform: translateX(-50%); text-align: center;
+  animation: lid-in 360ms ease 140ms both;
+}
+@keyframes lid-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+.lid__text small { display: block; font-size: 9.5px; line-height: 1; font-weight: 700; letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--accent); }
+.lid__text h1 {
+  margin-top: 7px; font-family: var(--font-display); font-weight: 700; font-size: 24.5px; line-height: 1.12;
+  letter-spacing: var(--display-tracking); text-wrap: balance; color: var(--ink);
+}
+.lid__text[data-len="mid"] h1 { font-size: 21px; }
+.lid__text[data-len="long"] h1 { font-size: 18px; }
 
-/* One AI turn. Flat on the ground: no card, no shadow. */
-.sheet { display: flex; flex-direction: column; gap: 18px; animation: sheet-in 380ms cubic-bezier(.2,.8,.2,1) both; }
+/* ------------------------------------------------------------------ fan of closed facets */
+
+.fan { position: absolute; left: 0; right: 0; top: var(--y0); bottom: 0; z-index: 1; overflow: hidden; background: linear-gradient(to top right, var(--paper-shade) 0 30%, transparent 30.1%); }
+.wedge {
+  position: absolute; inset: 0; border: 0; background: var(--paper);
+  transition: clip-path 640ms cubic-bezier(0.5, 0, 0.15, 1), filter 160ms;
+}
+.wedge i { position: absolute; inset: 0; transition: clip-path 640ms cubic-bezier(0.5, 0, 0.15, 1); }
+.wedge__shade { background: var(--paper-shade); }
+.wedge__cast { background: rgba(8, 12, 30, 0.2); }
+.wedge:not(:disabled):hover, .wedge:focus-visible { filter: brightness(1.08); outline: 0; }
+.wedge-label {
+  position: absolute; z-index: 20; pointer-events: none; color: var(--on);
+  display: flex; flex-direction: column; gap: 3px; white-space: nowrap;
+  transition: top 640ms cubic-bezier(0.5, 0, 0.15, 1), opacity 260ms ease 200ms;
+}
+.wedge-label b { font-family: var(--font-display); font-weight: 800; font-size: 31px; line-height: 0.9; }
+.wedge-label span { font-size: 12px; line-height: 1.1; font-weight: 600; }
+.wedge-label[data-side="1"] { align-items: flex-end; text-align: right; }
+.wedge-label[data-kind="big"] { transform: translateY(-100%); }
+.wedge-label[data-kind="sliver"] { transform: translateY(-50%); }
+.wedge-label[data-kind="sliver"] b, .wedge-label[data-kind="even"] b { font-size: 13px; }
+.wedge-label[data-kind="sliver"] span, .wedge-label[data-kind="even"] span { display: none; }
+.wedge-label[data-kind="even"] { transform: translate(-50%, -50%); opacity: 0.9; }
+.wedge-label[data-kind="open"] { opacity: 0; transition-delay: 0s; }
+/* a facet that opened wider leaves the neighbours only a corner: number, no name */
+.phone:has(.facet[data-roomy][data-state="open"]) .wedge-label[data-kind="big"] span { display: none; }
+.phone:has(.facet[data-roomy][data-state="open"]) .wedge-label[data-kind="big"] b { font-size: 22px; }
+.wedge-label[data-kind="big"][data-ready] span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+/* ------------------------------------------------------------------ facet */
+
+.facet {
+  position: absolute; left: 0; right: 0; top: var(--y0); height: var(--ht); z-index: 3;
+  pointer-events: none; filter: drop-shadow(0 6px 0 var(--cut-deep));
+}
+.facet__tri {
+  position: absolute; inset: 0; transform-origin: 50% 0; transform-style: preserve-3d;
+  transform: perspective(1500px) rotateX(-180deg);
+}
+.facet__in, .facet__back {
+  position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  clip-path: polygon(calc(-1 * var(--e)) 0, calc(100% + var(--e)) 0, calc(100% + var(--e)) 0, 50% 100%, calc(-1 * var(--e)) 0);
+}
+.facet__back { transform: rotateX(180deg); background: linear-gradient(90deg, var(--paper) 0 50%, var(--paper-shade) 50%); }
+.facet__in { background: var(--inside); pointer-events: auto; transition: clip-path 420ms cubic-bezier(0.3, 0, 0.2, 1); }
+/* the lid's cut shadow along the crease, and the facet's own right edge turning away from the light */
+.facet__in::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(rgba(21, 34, 56, 0.13) 0 7px, transparent 7px);
+}
+
+/* shut: folded up and away. A hair of anticipation toward you, then it swings. */
+.facet[data-state="shut"] { visibility: hidden; transition: visibility 0s linear 480ms; }
+.facet[data-state="shut"] .facet__tri { transform: perspective(1500px) rotateX(-180deg); transition: transform 470ms cubic-bezier(0.6, -0.2, 0.74, 0.05); }
+/* ajar: an answer is on its way. The flap hangs just open and breathes; no spinner anywhere. */
+.facet[data-state="ajar"] .facet__tri {
+  transform: perspective(1500px) rotateX(-76deg); transition: transform 420ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  animation: ajar 1.3s ease-in-out 420ms infinite alternate;
+}
+@keyframes ajar { from { transform: perspective(1500px) rotateX(-76deg); } to { transform: perspective(1500px) rotateX(-64deg); } }
+/* open: lands flat with a little follow-through past flat. */
+.facet[data-state="open"] .facet__tri { transform: perspective(1500px) rotateX(0deg); transition: transform 620ms cubic-bezier(0.2, 0.9, 0.3, 1.22); }
+
+/* not positioned on purpose: the action tip is placed against .facet__in, so it stays put when the body scrolls */
+.facet__body {
+  height: 100%; padding-top: 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  transition: opacity 220ms ease 160ms;
+}
+.facet[data-state="ajar"] .facet__body { opacity: 0; transition-delay: 0s; }
+.turn { width: 100%; }
+/* the Renderer wraps its output in a positioned box; the tip must be placed against the facet instead */
+.turn > * { position: static !important; }
+
+/* roomy: more content than the triangle holds. The facet opens wider and scrolls. */
+.facet[data-roomy] .facet__in { clip-path: polygon(0 0, 100% 0, 100% var(--roomy-t), 50% 100%, 0 var(--roomy-t)); }
+.facet[data-roomy] .facet__body { height: var(--roomy-t); overflow-y: auto; padding-bottom: 28px; scrollbar-width: none; }
+.facet[data-roomy] .facet__body::-webkit-scrollbar { display: none; }
+.facet[data-roomy] .facet__in::after {
+  content: ""; position: absolute; left: 0; right: 0; top: calc(var(--roomy-t) - 26px); height: 26px; pointer-events: none;
+  background: linear-gradient(transparent, var(--inside));
+}
+
+/* ------------------------------------------------------------------ the answer inside a facet */
+
+.sheet { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .sheet__fold { display: none; }
-@keyframes sheet-in { from { opacity: 0; transform: translateY(8px); } }
+.sheet > * { width: 100%; max-width: calc(100% - 36px); }
 
-.sheet--blank { gap: 10px; }
-.blank-line { height: 26px; width: 82%; background: var(--ground-raised); animation: breathe 1s ease-in-out infinite alternate; }
-.blank-line--short { width: 48%; animation-delay: 160ms; }
-@keyframes breathe { from { opacity: 0.4; } to { opacity: 1; } }
+.say { font-size: 14px; line-height: 1.38; font-weight: 500; text-align: center; text-wrap: pretty; color: var(--ink); }
+.say--lead { font-family: var(--font-display); font-weight: 700; font-size: 20px; line-height: 1.15; letter-spacing: var(--display-tracking); text-wrap: balance; }
+.say--note { font-size: 12.5px; color: var(--soft); }
+.turn[data-lead="lid"] .say--lead { display: none; }
 
-.say { font-size: 15.5px; line-height: 1.45; color: #d6d5d2; }
-.say--lead { color: var(--type); font-weight: 700; font-stretch: 88%; font-size: 31px; line-height: 1.02; letter-spacing: -0.022em; text-wrap: balance; }
-.say--note { color: var(--type-dim); font-size: 11px; line-height: 1.55; }
-
-/* Ticket: white stock, black ink, notched perforation, barcode tab. */
-.stub {
-  --tab: 58px; --notch: 7px;
-  display: grid; grid-template-columns: 1fr auto var(--tab);
-  background: var(--stock); color: var(--ink);
-  -webkit-mask:
-    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 0, #0000 98%, #000) top / 100% 51% no-repeat,
-    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
-  mask:
-    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 0, #0000 98%, #000) top / 100% 51% no-repeat,
-    radial-gradient(circle var(--notch) at calc(100% - var(--tab)) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
-  animation: tear 560ms cubic-bezier(.3,1.3,.4,1) both;
-  transform-origin: 100% 50%;
+.slip {
+  width: fit-content; max-width: calc(100% - 56px); border: 0; padding: 6px 12px 7px;
+  background: var(--reverse-shade); color: var(--ink); font-size: 12.5px; line-height: 1.3; font-weight: 600; text-align: center;
+  box-shadow: 0 3px 0 var(--cut);
 }
-@keyframes tear {
-  0% { opacity: 0; transform: translateX(-22px) rotate(-3deg); }
-  60% { opacity: 1; transform: translateX(3px) rotate(0.8deg); }
-  100% { transform: none; }
+.slip::before { content: "You said  "; font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); white-space: pre; }
+.slip--back::before { content: none; }
+.slip--back { background: var(--ink); color: var(--reverse); box-shadow: none; }
+
+/* THE action: the tip of the facet, ready to fold in */
+.actions--tip {
+  position: absolute; left: 50%; top: var(--tip-t); width: var(--tip-w) !important; max-width: none !important;
+  height: calc(var(--ht) - var(--tip-t)); transform: translateX(-50%);
+  filter: drop-shadow(0 -4px 0 var(--cut));
 }
-.stub__body { display: flex; flex-direction: column; min-width: 0; }
-.stub__event { display: flex; justify-content: space-between; gap: 8px; margin: 0 14px; padding: 11px 0 9px; border-bottom: 1.5px solid var(--ink); font-weight: 500; }
-.stub__label { display: flex; justify-content: space-between; padding: 12px 14px 0; color: var(--ink-dim); }
-.stub__live { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
-.stub__live::before { content: ""; width: 7px; height: 7px; background: var(--accent); animation: blink 1.6s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0.15; } }
-.stub__number {
-  padding: 2px 14px 10px;
-  font-weight: 800; font-stretch: 62%; font-size: 104px; line-height: 0.86; letter-spacing: -0.015em;
-  font-variant-numeric: tabular-nums; white-space: nowrap;
+.tip {
+  position: relative; width: 100%; height: 100%; border: 0; background: var(--accent); color: var(--on-accent);
+  clip-path: polygon(0 0, 100% 0, calc(50% + 19px) calc(100% - 34px), calc(50% - 19px) calc(100% - 34px));
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 17px 0 0;
+  transform-origin: 50% 0; transition: transform 200ms cubic-bezier(0.3, 0, 0.3, 1.4), background-color 160ms;
 }
-.stub__no { font-family: var(--mono); font-weight: 500; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: 5.2em; margin-right: 6px; }
-.stub__meta { display: grid; grid-template-columns: 1fr 1fr; border-top: 1.5px solid var(--ink); margin-top: auto; }
-.stub__cell { padding: 9px 14px 10px; color: var(--ink-dim); display: flex; flex-direction: column-reverse; gap: 1px; }
-.stub__cell b { font-family: var(--grotesk); font-size: 19px; font-weight: 700; font-stretch: 88%; letter-spacing: -0.01em; text-transform: none; color: var(--ink); font-variant-numeric: tabular-nums; }
-.stub__eta { background: var(--accent); color: #dfe3ff; }
-.stub__eta b { color: #fff; }
-.stub__turn { grid-column: 1 / -1; padding: 13px 14px; background: var(--accent); color: #fff; font-size: 19px; font-weight: 800; font-stretch: 110%; text-transform: uppercase; letter-spacing: 0.02em; }
-.stub[data-turn] .stub__number { color: var(--accent); }
-.stub__perforation { width: 0; border-left: 1.5px dashed var(--ink); margin: 12px 0; }
-.stub__tab { display: flex; align-items: stretch; justify-content: center; gap: 7px; padding: 14px 0; }
-.stub__bars {
-  width: 20px;
-  background: linear-gradient(var(--ink) 0 3px, #0000 3px 5px, var(--ink) 5px 6px, #0000 6px 9px, var(--ink) 9px 13px, #0000 13px 14px, var(--ink) 14px 15px, #0000 15px 18px, var(--ink) 18px 20px, #0000 20px 21px, var(--ink) 21px 22px, #0000 22px 26px, var(--ink) 26px 29px, #0000 29px 31px) 0 0 / 100% 31px;
+.tip::after {
+  content: ""; position: absolute; left: 50%; bottom: 34px; width: 38px; height: 38px; transform: translateX(-50%);
+  background: linear-gradient(90deg, var(--reverse) 0 50%, var(--reverse-shade) 50%);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
-.stub__code { writing-mode: vertical-rl; text-align: center; font-size: 9px; color: var(--ink); }
+.tip__label { max-width: 128px; font-family: var(--font-display); font-weight: 800; font-size: 17px; line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; }
+.tip__sub { max-width: 104px; font-size: 11.5px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tip__arrow { width: 17px; height: 28px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 200ms; }
+.tip:hover { background: var(--accent-shade); }
+.tip:hover .tip__arrow { transform: translateY(3px); }
+.tip:active { transform: perspective(700px) rotateX(-22deg); }
+.tip:disabled { transform: perspective(700px) rotateX(-34deg); background: var(--accent-shade); }
+.tip:focus-visible { outline: 0; background: var(--ink); }
 
-.oops { border: 1px solid var(--rule); border-left: 4px solid var(--accent); background: var(--ground-raised); padding: 12px 14px; font-size: 13.5px; line-height: 1.35; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-.oops button { flex: none; background: var(--type); color: var(--ink); border: 0; padding: 9px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+.facet[data-roomy] .actions--tip { top: var(--roomy-t); width: 100% !important; height: calc(var(--ht) - var(--roomy-t)); }
+.facet[data-roomy] .tip { clip-path: polygon(0 0, 100% 0, 50% 100%); padding-top: 12px; }
+.facet[data-roomy] .tip::after { content: none; }
+.facet[data-roomy] .tip__label { max-width: 200px; }
+.facet[data-roomy] .tip__arrow { height: 20px; }
 
-.composer { flex: none; display: flex; border-top: 1px solid var(--rule); background: var(--ground); }
-.composer input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 20px; font-size: 15.5px; outline: none; caret-color: var(--accent); }
-.composer input::placeholder { color: var(--type-dim); }
-.composer input:focus { box-shadow: inset 0 2px 0 var(--accent); }
-.composer button {
-  background: var(--accent); color: #fff; border: 0; padding: 0 24px; cursor: pointer;
-  font-weight: 800; font-stretch: 110%; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em;
-}
-.composer button:disabled { background: var(--ground-raised); color: var(--type-dim); cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.actions:not(.actions--tip) { display: flex; justify-content: center; gap: 16px; }
+.btn-quiet { border: 0; background: none; min-height: 32px; font-size: 13px; font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
-@media (prefers-reduced-motion: reduce) {
-  .sheet, .stub, .stub__live::before, .blank-line { animation: none; }
-}
+.field { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.field__label { font-size: 10px; line-height: 1.2; font-weight: 700; letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--soft); text-align: center; }
+.field__hint { margin-left: 6px; font-weight: 500; letter-spacing: 0.04em; text-transform: none; font-size: 11px; }
 
-/* ---- additions on top of the accepted frame ---- */
-:root { --rule-strong: #5d5d66; --accent-press: #1f36e0; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
-body { overflow: hidden; }
-button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-
-.field__label, .chip, .range__value small, .range__scale, .btn-quiet, .decoder th, .decoder small,
-.ladder__body span, .ladder__tag, .hold__label, .metric, .pips__count, .sg-cap, .seatmap__label,
-.reveal__pin, .interrupt::before, .sheet--blank::before, .oops::before {
-  font-family: var(--mono); font-size: 10.5px; line-height: 1.4; font-weight: 400;
-  text-transform: uppercase; letter-spacing: 0.09em;
-}
-
-.phone--long { height: auto; min-height: min(844px, calc(100vh - 48px)); overflow: visible; }
-.phone--long .feed { overflow: visible; }
-.sg-cap { color: var(--accent); background: var(--type); align-self: flex-start; padding: 3px 8px; color: var(--ink); margin-top: 18px; }
-
-/* Masthead: fold counter under the event name. */
-.mast { height: 148px; padding-top: 20px; }
-.mast__text { gap: 0; padding-bottom: 14px; position: relative; z-index: 1; }
-.mast__event { margin-top: auto; }
-.mast__crane { right: 8px; top: 2px; width: 204px; }
-.pips { display: flex; align-items: center; gap: 4px; margin-top: 9px; }
-.pip { width: 14px; height: 5px; background: var(--rule-strong); transition: background 300ms; }
-.pip[data-on] { background: var(--type); }
-.pips__count { margin-left: 6px; color: var(--type-dim); }
-
-.feed { scroll-padding: 20px; }
-
-/* The user's line: quoted, right aligned, a paper rule (cobalt is kept for live things). */
-.wish { border-left-color: var(--type); animation: sheet-in 300ms var(--ease) both; }
-
-/* Starters: three ways to begin, pinned above the composer on the first screen. */
-.starters { margin-top: auto; display: flex; flex-direction: column; animation: sheet-in 380ms var(--ease) 500ms both; }
-.starters .field__label { padding-bottom: 8px; border-bottom: 1px solid var(--rule-strong); }
-.starter {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left;
-  background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 13px 0; min-height: 48px;
-  font-size: 15px; line-height: 1.25; font-weight: 500; color: var(--type);
-}
-.starter::after { content: "→"; font-family: var(--mono); color: var(--type-dim); transition: transform 160ms; }
-.starter:last-child { border-bottom: 0; }
-.starter:hover::after { transform: translateX(3px); color: var(--type); }
-
-/* Answer arriving: the sheet prints line by line. */
-.sheet--blank { gap: 9px; }
-.sheet--blank::before { content: "Folding your answer"; color: var(--type-dim); }
-.blank-line { height: 22px; width: 100%; background: var(--ground-raised); border-left: 3px solid var(--type); transform-origin: 0 50%; animation: print 1.8s steps(14) infinite both; }
-.blank-line:nth-child(3) { animation-delay: 180ms; width: 88%; }
-.blank-line--mid { width: 64%; animation-delay: 360ms; }
-.blank-line--short { width: 40%; animation-delay: 540ms; }
-@keyframes print { 0% { clip-path: inset(0 100% 0 0); } 45%, 100% { clip-path: inset(0 0 0 0); } }
-
-/* Ticket: the queue already walked, as a ruler under the number. */
-.stub__number { padding-bottom: 8px; }
-.stub__track {
-  --done: 0%; position: relative; height: 7px; margin: 0 14px 10px;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 1px, #0000 1px 6px) 0 0 / 100% 100%;
-}
-.stub__track::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: max(7px, var(--done)); background: var(--accent); transition: width 900ms var(--ease); }
-
-/* ---- Fields ---- */
-.field { display: flex; flex-direction: column; gap: 11px; padding-top: 11px; border-top: 1px solid var(--rule-strong); }
-.field__label { display: flex; justify-content: space-between; gap: 12px; color: var(--type); }
-.field__hint { color: var(--type-dim); }
-
-/* ---- Chips: mono toggles. Pressed = paper on graphite. ---- */
-.chips, .rank { display: flex; flex-wrap: wrap; gap: 7px; }
+.chips, .rank { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .chip {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px;
-  font-size: 11.5px; font-weight: 500; letter-spacing: 0.07em; color: var(--type);
-  background: transparent; border: 1px solid var(--rule-strong);
-  transition: background 120ms, color 120ms, border-color 120ms;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 13px; border: 0;
+  background: var(--reverse-shade); color: var(--ink); font-size: 13.5px; font-weight: 600; white-space: nowrap;
+  transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 160ms, background-color 160ms;
 }
-.chip--add { border-style: dashed; color: #c9c8c4; }
-button.chip:hover { border-color: var(--type); }
-.chip[aria-pressed="true"] { background: var(--stock); color: var(--ink); border-color: var(--stock); border-style: solid; }
-button.chip:active { transform: translateY(1px); }
-span.chip { min-height: 30px; padding: 0 9px; font-size: 10.5px; }
-.rank__badge {
-  flex: none; width: 20px; height: 20px; margin-left: -4px; display: grid; place-items: center;
-  font-family: var(--grotesk); font-weight: 800; font-size: 13px; letter-spacing: 0;
-  background: var(--ink); color: var(--stock);
-}
-.rank__badge:empty { background: none; border: 1px dashed var(--rule-strong); }
-span.chip .rank__badge { width: 16px; height: 16px; font-size: 11px; }
+span.chip { min-height: 28px; padding: 0 9px; font-size: 12px; gap: 6px; }
+.chip[aria-pressed="true"] { background: var(--paper-1); color: var(--on-paper-1); }
+button.chip[aria-pressed="true"] { transform: translateY(-3px); box-shadow: 0 4px 0 var(--cut-deep); }
+.chip--add::before { content: "+"; font-weight: 800; color: var(--accent); }
+.rank__badge { width: 20px; height: 20px; display: grid; place-items: center; font-size: 12px; font-weight: 800; border: 1.5px dashed var(--soft); }
+.chip[aria-pressed="true"] .rank__badge { border: 0; background: var(--paper-2); color: var(--on-paper-2); }
+span.chip .rank__badge { width: 17px; height: 17px; font-size: 11px; }
 
-/* ---- Budget ---- */
-.range { --fill: 50%; display: grid; grid-template-columns: 1fr; gap: 6px; }
-.range__value { display: flex; align-items: baseline; gap: 10px; font-weight: 800; font-stretch: 62%; font-size: 68px; line-height: 0.86; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
-.range__value small { color: var(--type-dim); font-stretch: 100%; }
-.range input[type="range"] {
-  -webkit-appearance: none; appearance: none; width: 100%; height: 36px; margin: 2px 0 0; background: transparent; cursor: pointer; outline-offset: 0;
-}
-.range input[type="range"]::-webkit-slider-runnable-track {
-  height: 12px;
-  background:
-    linear-gradient(90deg, var(--type) 0 var(--fill), #0000 var(--fill)) 0 50% / 100% 4px no-repeat,
-    repeating-linear-gradient(90deg, var(--rule-strong) 0 1px, #0000 1px 10px) 0 0 / 100% 100%,
-    linear-gradient(var(--rule-strong), var(--rule-strong)) 0 50% / 100% 1px no-repeat;
-}
-.range input[type="range"]::-moz-range-track { height: 4px; background: linear-gradient(90deg, var(--type) 0 var(--fill), var(--rule-strong) var(--fill)); }
-.range input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 32px; margin-top: -10px; background: var(--stock); border: 0; box-shadow: 0 0 0 3px var(--ground); }
-.range input[type="range"]::-moz-range-thumb { width: 14px; height: 32px; background: var(--stock); border: 0; border-radius: 0; }
-.range__scale { display: flex; justify-content: space-between; color: var(--type-dim); }
+/* budget: one big number and a strip of paper you slide along */
+.range { width: 100%; }
+.range__value { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.range__value b { font-family: var(--font-display); font-weight: 800; font-size: 54px; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.range__value small { font-size: 12px; font-weight: 700; color: var(--soft); }
+.range input { display: block; width: 100%; height: 44px; margin-top: 2px; background: none; -webkit-appearance: none; appearance: none; cursor: grab; }
+.range input::-webkit-slider-runnable-track { height: 14px; background: linear-gradient(90deg, var(--paper-2) var(--fill), var(--reverse-shade) var(--fill)); box-shadow: 0 3px 0 var(--cut); }
+.range input::-moz-range-track { height: 14px; background: linear-gradient(90deg, var(--paper-2) var(--fill), var(--reverse-shade) var(--fill)); box-shadow: 0 3px 0 var(--cut); }
+.range input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -6px; background: var(--accent); border: 3px solid var(--inside); transform: rotate(45deg); box-shadow: 3px 3px 0 var(--cut-deep); }
+.range input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 0; background: var(--accent); border: 3px solid var(--inside); transform: rotate(45deg); box-shadow: 3px 3px 0 var(--cut-deep); }
+.range__scale { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: var(--soft); }
 
-/* ---- Buttons: one cobalt action per turn. ---- */
-.actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-.btn-primary {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 0 18px;
-  background: var(--accent); color: #fff; border: 0; text-align: left;
-  font-weight: 800; font-stretch: 110%; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em;
-  transition: background 120ms;
-}
-.btn-primary::after { content: "→"; font-family: var(--mono); font-weight: 500; font-size: 18px; transition: transform 160ms; }
-.btn-primary:hover { background: var(--accent-press); }
-.btn-primary:hover::after { transform: translateX(4px); }
-.btn-primary:active { transform: translateY(1px); }
-.btn-primary:disabled { background: var(--ground-raised); color: var(--type-dim); cursor: default; box-shadow: inset 0 0 0 1px var(--rule); }
-.btn-quiet {
-  align-self: flex-start; min-height: 40px; padding: 0; background: none; border: 0; color: #c9c8c4; font-size: 11px;
-  text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 4px;
-}
-.btn-quiet:hover { color: var(--type); text-decoration-color: var(--type); }
+/* who's coming: folded paper people */
+.party { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.party__row { display: flex; justify-content: center; align-items: flex-end; gap: 6px; }
+.person { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 6px 2px; min-width: 84px; }
+.person__figs { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 92px; }
+.person--group .person__figs { height: 128px; }
+.fig { display: block; height: 100%; width: auto; overflow: visible; }
+.fig[data-kind="child"] { height: 70%; }
+.fig[data-kind="elder"] { height: 92%; }
+.person--group .fig + .fig { margin-left: -6px; }
+.fig__paper polygon { stroke: var(--inside); stroke-width: 1; stroke-linejoin: round; }
+.fig__a { fill: var(--fig, var(--accent)); }
+.fig__b { fill: var(--fig-shade, var(--accent-shade)); }
+.fig[data-tone="2"] { --fig: var(--paper-1); --fig-shade: var(--paper-1-shade); }
+.fig[data-tone="3"] { --fig: var(--paper-3); --fig-shade: var(--paper-3-shade); }
+.fig[data-tone="4"] { --fig: var(--paper-2); --fig-shade: var(--paper-2-shade); }
+.fig[data-tone="5"] { --fig: var(--paper-1); --fig-shade: var(--paper-1-shade); }
+.fig__paper .fig__rev { fill: var(--reverse); }
+.fig__paper .fig__wheel { fill: var(--reverse); stroke: var(--ink); stroke-width: 2.6; }
+.fig__paper .fig__hub { fill: var(--ink); stroke: none; }
+.fig__cane { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; }
+.fig__cut { opacity: 0.16; }
+.fig__cut * { fill: var(--ink); stroke: none; }
+.fig__cut .fig__cane { fill: none; stroke: var(--ink); }
+.fig[data-on="true"] .fig__paper, .fig[data-on="true"] .fig__cut { transform-box: fill-box; transform-origin: 50% 100%; animation: stand 460ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes stand { from { transform: scaleY(0.06); } }
+.fig[data-on="false"] .fig__cut { display: none; }
+.fig[data-on="false"] .fig__paper * { fill: none; stroke: var(--paper-1); stroke-width: 1.3; stroke-dasharray: 4 3; }
+.fig[data-on="false"] .fig__paper .fig__hub { display: none; }
+.person__plus { position: absolute; left: 50%; top: 56%; width: 22px; height: 22px; transform: translate(-50%, -50%); background: linear-gradient(var(--accent) 0 0) center / 16px 3px no-repeat, linear-gradient(var(--accent) 0 0) center / 3px 16px no-repeat; }
+.person__name { font-size: 11.5px; font-weight: 700; color: var(--ink); }
+.person[aria-pressed="false"] .person__name { color: var(--soft); }
+.person:hover .fig { transform: translateY(-2px); }
+.fig { transition: transform 160ms; }
+.party__sum { display: flex; flex-direction: column; align-items: center; gap: 3px; margin-top: 6px; text-align: center; }
+.party__sum small, .pick__label { font-size: 9.5px; font-weight: 700; letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--soft); }
+.party__sum strong { font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.05; letter-spacing: var(--display-tracking); }
+.party__sum span { font-size: 12px; font-weight: 500; color: var(--soft); }
 
-/* Only the newest turn keeps its cobalt action; answered ones go quiet. */
-.phone:not(.phone--long) .feed > :has(~ .wish, ~ .sheet, ~ * .sheet) .btn-primary:not(:disabled) {
-  background: transparent; color: var(--type); box-shadow: inset 0 0 0 1px var(--rule-strong);
-}
+/* the arena */
+.seatmap { display: block; width: min(100%, 306px) !important; aspect-ratio: 300 / 270; overflow: visible; }
+.seatmap__sector { stroke: var(--inside); stroke-width: 2; transition: fill 200ms, transform 240ms cubic-bezier(0.3, 1.6, 0.5, 1); transform-box: fill-box; transform-origin: 50% 50%; }
+.seatmap__sector--low { fill: var(--map-low); }
+.seatmap__sector--high { fill: var(--map-high); }
+.seatmap__sector--floor { fill: var(--map-floor); }
+.seatmap__dots-ground { fill: var(--map-floor); }
+.seatmap__dot { fill: var(--ink); opacity: 0.3; }
+.seatmap__sector[role="button"] { cursor: pointer; }
+.seatmap__sector[role="button"]:hover { filter: brightness(0.95); }
+.seatmap__sector:focus-visible { outline: 0; stroke: var(--ink); }
+.seatmap__sector.is-on { fill: var(--accent); filter: drop-shadow(0 4px 0 rgba(21, 34, 56, 0.34)); transform: scale(1.05) translateY(-1px); }
+.seatmap__sector.is-sold { fill: var(--reverse-shade); }
+.seatmap__hatch-ground { fill: var(--reverse-shade); }
+.seatmap__hatch { stroke: var(--soft); stroke-width: 1; opacity: 0.55; }
+.seatmap__stage { fill: var(--map-stage); }
+.seatmap__label { font-family: var(--font-text); font-size: 12.5px; font-weight: 700; fill: var(--map-label); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.seatmap__label--on { fill: var(--on-accent); font-size: 14px; font-weight: 800; }
+.seatmap__label--sold { fill: var(--soft); text-decoration: line-through; }
+.seatmap__label--stage { fill: var(--reverse); font-size: 8.5px; letter-spacing: 0.22em; }
+.seatmap__seat { fill: var(--inside); stroke: var(--ink); stroke-width: 1.2; }
 
-/* ---- Moment 3: decoder, a departure board ---- */
-.decoder { width: 100%; border-collapse: collapse; }
-.decoder th { text-align: left; padding: 0 10px 7px; color: var(--type-dim); border-bottom: 1.5px solid var(--type); }
-.decoder th:last-child { text-align: right; }
-.decoder td { padding: 11px 10px; vertical-align: top; border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 1.25; font-weight: 500; }
-.decoder td:first-child { border-left: 4px solid #0000; }
-.decoder strong { display: block; font-weight: 700; font-stretch: 88%; font-size: 18px; letter-spacing: -0.01em; }
-.decoder small { display: block; margin-top: 3px; color: var(--type-dim); font-size: 10px; }
-.decoder__price { text-align: right; font-weight: 800; font-stretch: 62%; font-size: 32px !important; line-height: 0.9 !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.decoder__price::before { content: "€"; font-family: var(--mono); font-weight: 400; font-size: 11px; vertical-align: 1.2em; margin-right: 2px; color: var(--type-dim); }
-.decoder tbody tr { transition: background 120ms; }
-.decoder tbody tr:not([aria-selected="true"]):hover { background: var(--ground-raised); }
-.decoder tr[aria-selected="true"] { background: var(--stock); color: var(--ink); }
-.decoder tr[aria-selected="true"] td { border-bottom-color: var(--stock); }
-.decoder tr[aria-selected="true"] td:first-child { border-left-color: var(--accent); }
-.decoder tr[aria-selected="true"] small, .decoder tr[aria-selected="true"] .decoder__price::before { color: var(--ink-dim); }
-.decoder tr:focus-visible { outline-offset: -2px; }
+.pick { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.pick-facts { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: -8px; text-align: center; }
+.pick__name { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.pick__name strong { min-width: 168px; white-space: nowrap; font-family: var(--font-display); font-weight: 700; font-size: 23.5px; line-height: 1.08; letter-spacing: var(--display-tracking); }
+.pick__step { width: 34px; height: 36px; border: 0; background: none; display: grid; place-items: center; }
+.pick__step svg { width: 10px; height: 17px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pick-facts { font-size: 12px; line-height: 1.3; font-weight: 500; color: var(--soft); }
+.pick-facts b { color: var(--ink); font-weight: 700; }
+.pick-facts em { font-style: normal; font-weight: 700; color: var(--accent); }
+.pick[data-sold] .pick__name strong { text-decoration: line-through; color: var(--soft); }
 
-/* ---- The arena plan: printed on paper, cobalt = selected / yours, hatched = sold ---- */
-.seatmap { display: block; width: 100%; height: auto; background: var(--stock); }
-.seatmap__sector { fill: var(--stock); stroke: var(--ink); stroke-width: 1; stroke-linejoin: miter; transition: fill 300ms; }
-.seatmap__sector--floor { fill: #e4e3dd; }
-.seatmap__sector.is-on { fill: var(--accent); }
-.seatmap__sector.is-sold { fill: url(#crane-hatch); stroke: var(--ink-dim); }
-.seatmap__hatch-ground { fill: var(--stock); }
-.seatmap__hatch { stroke: #8d8c88; stroke-width: 1.6; }
-.seatmap__mark { fill: none; stroke: var(--ink); stroke-width: 0.8; }
-.seatmap__stage { fill: var(--ink); }
-.seatmap__label { font-size: 8px; font-weight: 500; fill: var(--ink); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.seatmap__label--on { fill: #fff; }
-.seatmap__label--stage { fill: var(--stock); letter-spacing: 0.3em; }
-.seatmap__label--sold { fill: var(--ink-dim); paint-order: stroke; stroke: var(--stock); stroke-width: 3px; }
-.seatmap__seat { fill: #fff; stroke: var(--ink); stroke-width: 1; }
-
-/* ---- Moment 4: the plan, boarding-pass rows ---- */
-.ladder { list-style: none; display: grid; gap: 6px; }
+/* plan A, B, C: three strips of paper, each a little shorter than the one before */
+.ladder { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 9px; }
 .ladder__step {
-  display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: stretch;
-  border: 1px solid var(--rule-strong); background: var(--ground);
-  transition: background 300ms, color 300ms, border-color 300ms;
+  width: 100%; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 9px 8px 13px;
+  background: var(--rung, var(--paper-1)); color: var(--on-rung, var(--on-paper-1)); box-shadow: 0 4px 0 var(--cut-deep);
+  transition: background-color 300ms, color 300ms, box-shadow 300ms;
 }
-.ladder__badge {
-  display: grid; place-items: center; border-right: 1px dashed var(--rule-strong);
-  font-weight: 800; font-stretch: 62%; font-size: 38px; line-height: 1;
-  transition: background 300ms, color 300ms;
-}
-.ladder__body { display: flex; flex-direction: column; gap: 3px; padding: 11px 12px 10px; min-width: 0; }
-.ladder__body strong { align-self: flex-start; position: relative; font-weight: 700; font-stretch: 88%; font-size: 18px; line-height: 1.12; letter-spacing: -0.01em; }
-.ladder__body span { color: var(--type-dim); font-size: 10px; }
-.ladder__body .btn-quiet { font-size: 10px; }
-.ladder__tag { align-self: center; margin-right: 12px; padding: 4px 7px; border: 1px solid currentColor; font-size: 9.5px; white-space: nowrap; }
-.ladder__step[data-state="on"] { background: var(--stock); color: var(--ink); border-color: var(--stock); }
-.ladder__step[data-state="on"] .ladder__badge { background: var(--accent); color: #fff; border-right-color: var(--accent); }
-.ladder__step[data-state="on"] .ladder__body span { color: var(--ink-dim); }
-.ladder__step[data-state="on"] .ladder__body .btn-quiet { color: var(--ink-dim); text-decoration-color: var(--stock-rule); }
-.ladder__step[data-state="on"] .ladder__tag { background: var(--ink); color: var(--stock); border-color: var(--ink); }
-.ladder__step[data-state="sold"] {
-  color: var(--type-dim); border-color: var(--rule);
-  background: repeating-linear-gradient(135deg, #0000 0 6px, var(--ground-raised) 6px 7px);
-}
-.ladder__step[data-state="sold"] .ladder__badge { border-right-color: var(--rule); }
-.ladder__step[data-state="sold"] .ladder__body strong::after {
-  content: ""; position: absolute; left: -3px; right: -3px; top: 52%; height: 2px; background: var(--type);
-  transform-origin: 0 50%; animation: strike 320ms var(--ease) both;
-}
-@keyframes strike { from { transform: scaleX(0); } }
+.ladder__step[data-rung="2"] { --rung: var(--paper-2); --on-rung: var(--on-paper-2); }
+.ladder__step[data-rung="3"] { --rung: var(--paper-3); --on-rung: var(--on-paper-3); }
+.ladder[data-taper] .ladder__step:nth-child(2) { width: 93%; }
+.ladder[data-taper] .ladder__step:nth-child(3) { width: 86%; }
+.ladder__badge { flex: none; width: 26px; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 27px; line-height: 1; }
+.ladder__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.ladder__body strong { font-size: 15px; line-height: 1.15; font-weight: 700; }
+.ladder__body span { font-size: 11.5px; line-height: 1.25; font-weight: 500; opacity: 0.88; }
+.ladder__tools { display: flex; gap: 5px; }
+.ladder__tool { width: 32px; height: 32px; border: 0; display: grid; place-items: center; color: inherit; background: color-mix(in srgb, currentColor 16%, transparent); }
+.ladder__tool svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ladder__tag, .ladder__price { flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.ladder__price { font-size: 13px; letter-spacing: 0; }
+.ladder__step[data-state="sold"] { --rung: var(--reverse-shade); --on-rung: var(--soft); box-shadow: none; }
+.ladder__step[data-state="sold"] strong { text-decoration: line-through; }
+.ladder--mini { gap: 7px; }
+.ladder--mini .ladder__step { min-height: 36px; padding: 5px 11px; gap: 10px; box-shadow: 0 3px 0 var(--cut); }
+.ladder--mini .ladder__badge { width: 18px; font-size: 18px; }
+.ladder--mini .ladder__body strong { font-size: 13.5px; }
+.field--swap .chip { min-height: 34px; font-size: 12.5px; }
 
-/* ---- Moment 5: the plan unfolds ---- */
-.reveal { --panel-h: 86px; --tilt: 26deg; --wait: 0ms; position: relative; z-index: 1; margin: -12px 0 0; min-height: calc(var(--panel-h) * 3 - 14px); perspective: 1000px; perspective-origin: 50% 0%; }
-.reveal__fold {
-  position: relative; height: calc(var(--panel-h) * 0.9);
-  transform-style: preserve-3d; transform-origin: 50% 100%;
-  transition: height 560ms var(--ease) var(--wait), transform 560ms var(--ease) calc(var(--wait) + 60ms);
-}
-.reveal__panel {
-  position: relative; height: var(--panel-h); transform-origin: 50% 0; transform-style: preserve-3d;
-  transition: transform 560ms var(--ease) var(--wait);
-  transform: rotateX(72deg);
-}
-.reveal__panel > .reveal__panel { position: absolute; top: 100%; left: 0; right: 0; transform: rotateX(-144deg); }
-.reveal__panel > .reveal__panel > .reveal__panel { transform: rotateX(144deg); }
-.reveal__slice { position: absolute; inset: 0; overflow: hidden; background: var(--stock); }
-.reveal__slice > * { position: absolute; left: 0; top: 0; width: 100%; height: calc(var(--panel-h) * 3); }
-.reveal__panel > .reveal__panel > .reveal__slice > * { top: calc(var(--panel-h) * -1); }
-.reveal__panel > .reveal__panel > .reveal__panel > .reveal__slice > * { top: calc(var(--panel-h) * -2); }
-/* the face turned away from the light is a flat tone darker; open, only the crease stays */
-.reveal__slice::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--ink); opacity: 0; border-top: 0 solid var(--ink); transition: opacity 560ms; }
-.reveal__panel > .reveal__panel > .reveal__slice::after { opacity: 0.34; }
-.reveal__panel > .reveal__panel > .reveal__panel > .reveal__slice::after { opacity: 0.08; }
-.reveal__panel > .reveal__panel > .reveal__slice { box-shadow: inset 0 1px 0 var(--stock-rule); }
-.reveal[data-open="true"] .reveal__fold { height: calc(var(--panel-h) * 3 - 14px); transform: rotateX(var(--tilt)); }
-.reveal[data-open="true"] .reveal__panel { transform: none; }
-.reveal[data-open="true"] .reveal__slice::after { opacity: 0; }
-.reveal[data-open="true"] .reveal__panel > .reveal__panel > .reveal__slice::after { opacity: 0.05; }
+.wishcard { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.wishcard__who { display: flex; flex-direction: column; gap: 2px; }
+.wishcard__who strong { font-family: var(--font-display); font-weight: 700; font-size: 19px; line-height: 1.1; letter-spacing: var(--display-tracking); }
+.wishcard__who span { font-size: 12.5px; font-weight: 500; color: var(--soft); }
+.wishcard__tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.wishcard .ladder { width: 100%; }
 
-/* The plan keeps its place from the start (nothing jumps when it opens), and the one action
-   of this turn stays in reach at the bottom of the screen. */
-.sheet:has(.reveal) { gap: 14px; }
-.sheet:has(.reveal) .actions { position: sticky; bottom: -24px; z-index: 3; margin: -8px 0; padding: 8px 0 24px; background: var(--ground); }
-.sheet:has(.reveal) .hold { position: sticky; bottom: 62px; z-index: 3; background: var(--ground); padding-bottom: 6px; }
-.sheet:has(.reveal) .actions + .metric { margin-top: -18px; }
+/* the queue ticket, for someone who comes back: a slim strip */
+.stub { display: flex; align-items: center; background: var(--reverse-shade); color: var(--ink); box-shadow: 0 3px 0 var(--cut); }
+.stub__body { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; padding: 7px 12px; }
+.stub__event { grid-column: 2; display: flex; gap: 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); }
+.stub__label, .stub__track, .stub__perforation, .stub__tab { display: none; }
+.stub__number { grid-row: 1 / span 2; font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
+.stub__no { font-size: 11px; margin-right: 4px; }
+.stub__meta { grid-column: 2; display: flex; gap: 10px; font-size: 11.5px; font-weight: 500; }
+.stub__meta b { font-weight: 800; }
+.stub__turn { color: var(--accent); }
 
-/* The plan waits for its segment to open, and for the "it's your turn" banner to lift. */
-.fold-panel .reveal { --wait: 620ms; }
-.folds:has(.interrupt) .reveal { --wait: 1100ms; }
-
-/* flags that stand up from the plan once it lies flat */
-.reveal__pop { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+/* your turn: the seats stand up on the map */
+.reveal { position: relative; width: min(100%, 252px) !important; }
+.reveal .seatmap { width: 100% !important; }
+.reveal__pop { position: absolute; inset: 0; pointer-events: none; }
 .reveal__pin {
-  position: absolute; transform-origin: 50% 100%;
-  min-width: 22px; height: 24px; padding: 0 4px; display: grid; place-items: center;
-  font-family: var(--grotesk); font-weight: 800; font-stretch: 75%; font-size: 14px; letter-spacing: 0; line-height: 1; color: var(--ink);
-  background: #fff; box-shadow: 0 0 0 1.5px var(--ink);
-  transform: translate(-50%, -100%) rotateX(86deg) scale(0.3); opacity: 0;
-  transition: transform 420ms var(--ease), opacity 200ms;
+  position: absolute; min-width: 22px; padding: 3px 5px 4px; text-align: center;
+  background: var(--ink); color: var(--reverse); font-size: 11px; line-height: 1; font-weight: 800;
+  transform: translate(-50%, calc(-100% - 7px)) scaleY(0); transform-origin: 50% calc(100% + 7px);
+  transition: transform 440ms cubic-bezier(0.3, 1.7, 0.5, 1) calc(520ms + var(--i, 0) * 110ms);
 }
-.reveal__pin::after { content: ""; position: absolute; left: calc(50% - 0.75px); top: 100%; width: 1.5px; height: 9px; background: var(--ink); }
-.reveal__pin--stage { height: 20px; padding: 0 12px; background: var(--ink); color: var(--stock); box-shadow: none; font-family: var(--mono); font-weight: 500; font-size: 9.5px; letter-spacing: 0.3em; }
-.reveal__pin--stage::after { display: none; }
-.reveal[data-open="true"] .reveal__pin { transform: translate(-50%, calc(-100% - 9px)) rotateX(calc(var(--tilt) * -1)) scale(1); opacity: 1; transition-delay: calc(var(--wait) + 600ms); }
-.reveal[data-open="true"] .reveal__pin--stage { transform: translate(-50%, -100%) rotateX(calc(var(--tilt) * -1)) scale(1); transition-delay: calc(var(--wait) + 520ms); }
-.reveal[data-open="true"] .reveal__pin:nth-child(3) { transition-delay: calc(var(--wait) + 680ms); }
-.reveal[data-open="true"] .reveal__pin:nth-child(4) { transition-delay: calc(var(--wait) + 760ms); }
+.reveal__pin::after { content: ""; position: absolute; left: 50%; top: 100%; width: 8px; height: 6px; transform: translateX(-50%); background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.reveal[data-open="true"] .reveal__pin { transform: translate(-50%, calc(-100% - 7px)) scaleY(1); }
 
-/* ---- The hold timer: live, so cobalt ---- */
-.hold { --left: 100%; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px 12px; padding-top: 11px; border-top: 1px solid var(--rule-strong); }
-.hold__label { display: flex; align-items: center; gap: 7px; padding-bottom: 2px; color: var(--type); }
-.hold__label::before { content: ""; width: 7px; height: 7px; background: var(--accent); animation: blink 1.6s steps(1) infinite; }
-.hold__time { font-weight: 800; font-stretch: 62%; font-size: 54px; line-height: 0.8; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.hold__bar { grid-column: 1 / -1; height: 6px; background: linear-gradient(90deg, var(--accent) 0 var(--left), var(--rule) var(--left)); }
+.metric { font-size: 12px; font-weight: 600; color: var(--soft); text-align: center; }
+.metric strong { margin-left: 4px; font-size: 15px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 
-.metric { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0 2px; border-top: 1.5px solid var(--type); color: var(--type); }
-.metric strong { font-family: var(--grotesk); font-weight: 800; font-stretch: 62%; font-size: 60px; line-height: 0.85; letter-spacing: -0.01em; text-transform: none; white-space: nowrap; }
+.sheet--oops .say:first-child { margin-top: 26px; font-size: 15px; font-weight: 600; }
 
-/* ---- It's your turn: a cobalt banner drops from the top and stays ---- */
+/* ------------------------------------------------------------------ it's your turn */
+
 .interrupt {
-  position: sticky; top: -20px; z-index: 6; flex: none;
-  margin: -20px -20px 0; padding: 16px 20px 20px;
-  display: flex; flex-direction: column; gap: 10px;
-  background: var(--accent); color: #fff; border-bottom: 4px solid var(--type);
-  animation: interrupt-in 460ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  position: absolute; left: 0; right: 0; top: 0; z-index: 30; padding: 58px 26px 54px; text-align: center;
+  background: var(--accent); color: var(--on-accent);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 34px), 50% 100%, 0 calc(100% - 34px));
+  transform-origin: 50% 0; animation: flap-down 560ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
 }
-.interrupt::before { content: "Queue · now"; display: flex; align-items: center; color: #dfe3ff; }
-@keyframes interrupt-in { from { transform: translateY(-105%); } }
-.interrupt__title { font-weight: 800; font-stretch: 62%; font-size: 68px; line-height: 0.84; letter-spacing: -0.012em; text-transform: uppercase; }
-.interrupt__text { font-size: 15px; line-height: 1.35; font-weight: 500; }
-.interrupt .field { border-top-color: #ffffff66; }
-.interrupt .field__label { color: #fff; }
-.interrupt .chip { border-color: #ffffff99; color: #fff; }
-.interrupt .chip[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--ink); }
+@keyframes flap-down { from { transform: perspective(1000px) rotateX(-96deg); } }
+.interrupt__title { display: block; font-family: var(--font-display); font-weight: 800; font-size: 31px; line-height: 1; letter-spacing: var(--display-tracking); }
+.interrupt__text { margin-top: 8px; font-size: 13.5px; line-height: 1.35; font-weight: 500; text-wrap: balance; }
 
-/* ---- Error slip: paper ---- */
-.oops { background: var(--stock); color: var(--ink); border: 0; padding: 12px 12px 12px 14px; font-weight: 500; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
-.oops::before { content: "No answer"; grid-column: 1 / -1; color: var(--ink-dim); }
-.oops button { background: var(--ink); color: var(--stock); min-height: 44px; padding: 0 14px; font-stretch: 110%; text-transform: uppercase; letter-spacing: 0.05em; font-size: 12px; font-weight: 800; }
+/* ------------------------------------------------------------------ say it your way */
 
-/* Composer: paper when ready, cobalt stays with the turn's action. */
-.composer button { background: var(--type); color: var(--ink); }
-.composer input:focus { box-shadow: inset 0 2px 0 var(--type); }
-.composer input { caret-color: var(--type); }
-
-@media (max-width: 480px) {
-  .mast { height: 132px; padding-top: 16px; }
-  .mast__crane { width: 184px; top: 0; }
+.composer {
+  position: absolute; left: 14px; right: 14px; bottom: 12px; height: 46px; z-index: 25; display: flex;
+  background: var(--inside); box-shadow: 0 4px 0 var(--cut-deep); transition: opacity 240ms, transform 240ms;
 }
+.composer input { flex: 1; min-width: 0; border: 0; background: none; padding: 0 14px; font-size: 14.5px; font-weight: 500; color: var(--ink); user-select: text; }
+.composer input::placeholder { color: var(--soft); opacity: 1; }
+.composer input:focus { outline: 0; }
+.composer:focus-within { box-shadow: 0 4px 0 var(--cut-deep), 0 0 0 2px var(--ink); }
+.composer button { flex: none; width: 46px; border: 0; background: var(--accent); display: grid; place-items: center; transition: background-color 160ms; }
+.composer button svg { width: 20px; height: 20px; fill: none; stroke: var(--on-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.composer button:disabled { background: var(--reverse-shade); }
+.composer button:disabled svg { stroke: var(--soft); }
+.phone:not([data-outro="none"]) .composer, .phone:not([data-entered]) .composer { opacity: 0; transform: translateY(70px); pointer-events: none; }
+
+.starters { position: absolute; left: 14px; right: 14px; bottom: 68px; z-index: 26; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.starter {
+  border: 0; padding: 9px 13px; background: var(--reverse); color: var(--ink); font-size: 13px; font-weight: 600; text-align: left;
+  box-shadow: 0 3px 0 var(--cut-deep); animation: starter-in 300ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.starter:nth-child(1) { animation-delay: 100ms; }
+.starter:nth-child(2) { animation-delay: 50ms; }
+@keyframes starter-in { from { opacity: 0; transform: translateY(10px) rotate(-1.5deg); } }
+
+/* ------------------------------------------------------------------ the crane itself */
+
+.kcrane { display: block; overflow: visible; }
+.kcrane__cut { opacity: 0.3; fill: #060a1c; }
+.kc-wing { fill: var(--crane-wing); }
+.kc-wing-light { fill: var(--crane-wing-light); }
+.kc-wing-shade { fill: var(--crane-wing-shade); }
+.kc-wing-rev { fill: var(--crane-neck); }
+.kc-far { fill: var(--crane-far); }
+.kc-far-shade { fill: var(--crane-far-shade); }
+.kc-body { fill: var(--crane-body); }
+.kc-body-shade { fill: var(--crane-body-shade); }
+.kc-tail { fill: var(--crane-tail); }
+.kc-tail-shade { fill: var(--crane-tail-shade); }
+.kc-neck { fill: var(--crane-neck); }
+.kc-neck-shade { fill: var(--crane-neck-shade); }
+.kc-head { fill: var(--crane-head); }
+.kc-head-shade { fill: var(--crane-neck-shade); }
+.kcrane__near, .kcrane__far { transform-box: view-box; transform-origin: 180px 165px; }
+
+/* before we are in: the crane from outside. Entering = flying into it. */
+.intro {
+  position: absolute; inset: 0; z-index: 40; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px;
+  color: var(--on-event); background-color: var(--event-ground);
+  background-image: linear-gradient(-16deg, var(--event-ground-shade) 0 46%, transparent 46.1%);
+}
+.intro .kcrane { width: 66%; animation: hover 2.2s ease-in-out infinite alternate; }
+@keyframes hover { from { transform: translateY(-5px) rotate(-1.5deg); } to { transform: translateY(5px) rotate(1deg); } }
+.intro p { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.intro b { font-family: var(--font-display); font-weight: 800; font-size: 22px; letter-spacing: var(--display-tracking); }
+.intro span { font-size: 12px; font-weight: 500; opacity: 0.8; }
+.phone[data-entered] .intro { animation: intro-out 760ms cubic-bezier(0.6, 0, 0.7, 0.3) forwards; pointer-events: none; }
+.phone[data-entered] .intro p { opacity: 0; transition: opacity 160ms; }
+@keyframes intro-out {
+  0% { transform: scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: scale(7.5); opacity: 0; visibility: hidden; }
+}
+
+/* ------------------------------------------------------------------ finale: sent into the event */
+
+.finale {
+  position: absolute; inset: 0; z-index: 45; overflow: hidden; display: flex; flex-direction: column;
+  color: var(--on-event); background-color: var(--event-ground);
+  background-image: linear-gradient(-16deg, var(--event-ground-shade) 0 46%, transparent 46.1%);
+  animation: ground-in 420ms ease both;
+}
+@keyframes ground-in { from { opacity: 0; } }
+.finale__air { flex: 1; min-height: 150px; }
+.finale__rest { flex: 0.22; }
+.sleeve { position: relative; flex: none; align-self: center; width: min(318px, 82%); height: 190px; transform: rotate(-4deg); animation: sleeve 4s both; }
+@keyframes sleeve {
+  0%, 84% { transform: rotate(-4deg); animation-timing-function: cubic-bezier(0.3, 0, 0.7, 1); }
+  90% { transform: translateY(9px) rotate(-2.6deg); animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1); }
+  100% { transform: rotate(-4deg); }
+}
+/* the ticket slides in under the crane (not on .sleeve: the crane is its child and must stay visible) */
+.sleeve__back, .sleeve__front { animation: sleeve-in 4s both; }
+@keyframes sleeve-in {
+  0%, 30% { opacity: 0; transform: translateY(170px) rotate(6deg); animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1.12); }
+  50%, 100% { opacity: 1; transform: none; }
+}
+.sleeve__back { position: absolute; left: 10px; right: 10px; top: -22px; height: 60px; background: var(--crane-neck-shade); clip-path: polygon(0 100%, 6% 0, 94% 0, 100% 100%); }
+.sleeve__shadow { position: absolute; inset: 0; background: rgba(4, 6, 20, 0.32); transform: translate(7px, 9px); animation: sleeve-in 4s both; }
+.sleeve__front {
+  position: absolute; inset: 0; background: var(--reverse); color: var(--ink); -webkit-mask: radial-gradient(circle 12px at 0 62%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 12px at 100% 62%, #0000 98%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 12px at 0 62%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 12px at 100% 62%, #0000 98%, #000) right / 51% 100% no-repeat;
+}
+.sleeve__band { display: flex; justify-content: space-between; align-items: center; padding: 13px 18px; background: var(--event-band); color: var(--on-event-band); }
+.sleeve__band b { font-size: 15px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
+.sleeve__band span { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.sleeve__when { padding: 14px 18px 0; font-size: 11px; font-weight: 600; color: var(--soft); }
+.sleeve__name { padding: 5px 18px 0; font-family: var(--font-display); font-weight: 800; font-size: 25px; line-height: 1.05; letter-spacing: var(--display-tracking); }
+.sleeve__seats { margin: 14px 18px 0; padding-top: 11px; border-top: 1.5px dashed rgba(21, 34, 56, 0.4); font-size: 13px; font-weight: 700; }
+.sleeve__count { position: absolute; right: 18px; top: 62px; font-family: var(--font-display); font-weight: 800; font-size: 30px; color: var(--accent); }
+.finale__crane { position: absolute; left: 50%; top: 0; width: 230px; margin-left: -115px; transform: translate(6px, -118px) scale(0.78) rotate(-3deg); animation: flight 4s both; }
+@keyframes flight {
+  0%, 26% { transform: translate(0, -228px) scale(1); animation-timing-function: ease-in-out; }
+  32% { transform: translate(0, -214px) scale(1) rotate(2deg); animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1); }
+  48% { transform: translate(-86px, -330px) scale(0.92) rotate(-15deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  64% { transform: translate(74px, -378px) scale(0.8) rotate(12deg); animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.6); }
+  78% { transform: translate(10px, -250px) scale(0.8) rotate(3deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  88% { transform: translate(6px, -100px) scale(0.78) rotate(-3deg); animation-timing-function: cubic-bezier(0.3, 1.4, 0.5, 1); }
+  100% { transform: translate(6px, -118px) scale(0.78) rotate(-3deg); }
+}
+/* the crane re-forms: its papers come in from where the facets lay, one after the other */
+.finale .kcrane g { transform-box: view-box; transform-origin: 180px 170px; }
+.finale .kcrane__tail { animation: part 760ms cubic-bezier(0.2, 0.8, 0.25, 1.08) 60ms both; --from: translate(-520px, 620px) rotate(-70deg) scale(3.4); }
+.finale .kcrane__near-in { animation: part 760ms cubic-bezier(0.2, 0.8, 0.25, 1.08) 150ms both; --from: translate(-280px, 760px) rotate(-36deg) scale(3.8); }
+.finale .kcrane__body { animation: part 760ms cubic-bezier(0.2, 0.8, 0.25, 1.08) 240ms both; --from: translate(0, 820px) rotate(8deg) scale(4.2); }
+.finale .kcrane__far-in { animation: part 760ms cubic-bezier(0.2, 0.8, 0.25, 1.08) 330ms both; --from: translate(300px, 760px) rotate(40deg) scale(3.8); }
+.finale .kcrane__neck { animation: part 760ms cubic-bezier(0.2, 0.8, 0.25, 1.08) 420ms both; --from: translate(540px, 600px) rotate(64deg) scale(3.4); }
+.finale .kcrane__cut { animation: ground-in 300ms ease 1000ms both; }
+@keyframes part { from { transform: var(--from); } }
+.finale .kcrane__near { animation: beat 300ms ease-in-out 1250ms 7 alternate both; }
+.finale .kcrane__far { animation: beat-far 300ms ease-in-out 1250ms 7 alternate both; }
+@keyframes beat { from { transform: scaleY(1); } to { transform: scaleY(-0.5) skewX(8deg); } }
+@keyframes beat-far { from { transform: scaleY(1); } to { transform: scaleY(0.35); } }
+
+.finale__trail { position: absolute; left: 50%; top: 0; width: 2px; height: 2px; overflow: visible; fill: none; stroke: var(--on-event); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 0.5 9; opacity: 0.55; animation: trail 4s both; }
+@keyframes trail { 0%, 62% { opacity: 0; } 84%, 100% { opacity: 0.55; } }
+.finale__text { flex: none; padding: 26px 26px 30px; animation: settle 4s both; }
+@keyframes settle { 0%, 86% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: none; } }
+.finale__text h2 { font-family: var(--font-display); font-weight: 800; font-size: 38px; line-height: 1; letter-spacing: -0.02em; }
+.finale__facts { display: flex; gap: 18px; margin-top: 12px; font-size: 13.5px; font-weight: 500; }
+.finale__facts b { font-weight: 800; }
+.finale__wish { margin-top: 6px; font-size: 13.5px; font-weight: 500; opacity: 0.86; }
+.metric--bar { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding: 13px 16px; background: var(--event-band); color: var(--on-event-band); font-size: 13px; text-align: left; }
+.metric--bar strong { font-size: 22px; color: inherit; }
+.finale__small { margin-top: 10px; font-size: 11px; font-weight: 500; opacity: 0.6; }
+.finale[data-still], .finale[data-still] * { animation: none !important; }
+
+/* the brand stays readable over the finale */
+.phone:not([data-outro="none"]):not([data-outro="closing"]) .top { z-index: 50; color: var(--on-event); }
+.phone:not([data-outro="none"]):not([data-outro="closing"]) .queue { opacity: 0; }
+
+/* ------------------------------------------------------------------ dev: /preview */
+
+.sg { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 16px 80px; background: var(--desk); }
+.sg-cap { margin-top: 22px; font-size: 11px; font-weight: 700; letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--soft); }
+.sg-card { position: relative; width: 390px; max-width: 100%; padding: 22px 0 190px; background: var(--inside); box-shadow: 0 5px 0 var(--cut); --tip-t: calc(100% - 168px); --ht: 100%; --tip-w: 184px; }
+.sg-card .turn[data-lead] .say--lead, .sg-card .say--lead { display: block; }
+
+/* ------------------------------------------------------------------ less motion */
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important; transition-delay: 0ms !important;
-  }
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; transition-delay: 0s !important; }
 }
-
-/* ==========================================================================
-   Folds: the crane is the stage (Crane.tsx + FoldCrane.tsx)
-   The pink paper is drawn by FoldCrane in one fixed SVG over the page; everything
-   below is the graphite furniture it folds around.
-   ========================================================================== */
-.foldcrane { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20; pointer-events: none; overflow: visible; }
-
-.phone--folds { position: relative; }
-.mast--folds { display: block; height: auto; padding: 18px 20px 0; border-bottom: 0; }
-.mast__row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.mast--folds .mast__event { margin: 0; }
-
-/* The five segments, named above the paper band. Tap one that is folded to open it again. */
-.segnav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 16px; }
-.segnav__item {
-  display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 44px; padding: 0 4px 7px 0; justify-content: flex-end;
-  background: none; border: 0; text-align: left; color: var(--type-dim);
-  transition: color 300ms;
-}
-.segnav__name, .segnav__note, .folds__wait, .review__what, .receipt dt {
-  font-family: var(--mono); font-size: 10px; line-height: 1.3; font-weight: 400; text-transform: uppercase; letter-spacing: 0.07em;
-}
-.segnav__name { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 9.5px; letter-spacing: 0.05em; }
-.segnav__name b { font-family: var(--grotesk); font-weight: 800; font-stretch: 62%; font-size: 17px; line-height: 1; letter-spacing: 0; }
-.segnav__note { order: -1; min-height: 13px; font-size: 9px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--type-dim); }
-.segnav__item[data-state="next"] { color: var(--rule-strong); cursor: default; }
-.segnav__item[data-state="done"] { color: #c9c8c4; }
-.segnav__item[data-state="open"] { color: var(--type); }
-.segnav__item[data-state="done"]:hover { color: var(--type); }
-.segnav__item[data-state="done"] .segnav__name { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 4px; }
-.segnav__item:disabled { cursor: default; }
-
-/* Where the unfolded paper lies. Its lower edge is the hinge every panel opens from. */
-.fold-band { height: 46px; transition: height 500ms var(--ease); }
-.phone--folds[data-outro="done"] .fold-band { height: 0; }
-.phone--folds[data-outro="done"] .mast--folds { border-bottom: 1px solid var(--rule); }
-
-/* The room under the band: one panel per segment, all mounted, one open. */
-.folds { position: relative; flex: 1; min-height: 0; overflow: hidden; perspective: 1300px; perspective-origin: 50% 0; }
-.fold-panel {
-  position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--ground);
-  transform-origin: 50% 0; transform: rotateX(-88deg); visibility: hidden; pointer-events: none;
-  transition: transform 420ms cubic-bezier(0.55, 0, 0.85, 0.35), visibility 0s 420ms;
-}
-.fold-panel::after {
-  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; background: #000; opacity: 0.6;
-  transition: opacity 420ms cubic-bezier(0.55, 0, 0.85, 0.35);
-}
-.fold-panel[data-open="true"] {
-  transform: none; visibility: visible; pointer-events: auto;
-  transition: transform 620ms cubic-bezier(0.2, 1.2, 0.3, 1) 440ms, visibility 0s 440ms;
-}
-.fold-panel[data-open="true"]::after { opacity: 0; transition: opacity 620ms var(--ease) 440ms; }
-.fold-panel > .feed { padding-top: 40px; }
-/* The very first panel waits for the crane to finish unfolding. */
-.phone--folds[data-fresh="true"] .fold-panel[data-open="true"] { transition-delay: 1250ms; }
-.phone--folds[data-fresh="true"] .fold-panel[data-open="true"]::after { transition-delay: 1250ms; }
-.fold-panel .sheet { animation: none; }
-.fold-panel .sheet ~ .sheet, .fold-panel .sheet--blank { animation: sheet-in 380ms var(--ease) both; }
-
-/* Before the first answer: the folded crane hovers here on its own. */
-.folds__wait { position: absolute; left: 0; right: 0; bottom: 34px; display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--type-dim); }
-.folds__wait::before { content: ""; width: 7px; height: 7px; background: var(--accent); animation: blink 1.6s steps(1) infinite; }
-
-/* The turn banner drops over whatever segment is open. */
-.folds > .interrupt { position: absolute; top: 0; left: 0; right: 0; margin: 0; padding-top: 34px; }
-
-/* A folded segment opened again. */
-.review { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; padding-bottom: 12px; border-bottom: 1.5px solid var(--type); }
-.review__what { display: flex; flex-direction: column; gap: 4px; color: var(--type-dim); min-width: 0; }
-.review__what b { font-family: var(--grotesk); font-weight: 700; font-stretch: 88%; font-size: 17px; line-height: 1.15; letter-spacing: -0.01em; text-transform: none; color: var(--type); }
-.review .btn-quiet { flex: none; min-height: 0; align-self: flex-end; white-space: nowrap; }
-
-/* The confirmation the crane leaves behind: a printed slip. */
-.receipt { display: grid; grid-template-columns: 1fr 1fr; background: var(--stock); color: var(--ink); }
-.receipt div { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px 11px; border-top: 1px solid var(--stock-rule); }
-.receipt div:nth-child(even) { border-right: 1px solid var(--stock-rule); }
-.receipt dt { color: var(--ink-dim); }
-.receipt dd { font-weight: 700; font-stretch: 88%; font-size: 18px; line-height: 1.15; letter-spacing: -0.01em; }
-.receipt .receipt__seats { grid-column: 1 / -1; border-top: 0; border-right: 0; border-bottom: 1.5px solid var(--ink); margin: 0 14px; padding: 12px 0 12px; }
-.receipt .receipt__seats + div, .receipt .receipt__seats + div + div { border-top: 0; }
-.receipt__seats dd { font-weight: 800; font-stretch: 62%; font-size: 34px; line-height: 0.95; letter-spacing: -0.01em; }
-/* After the flight the confirmation opens at once: there is nothing left to fold shut first. */
-.phone--folds[data-outro="done"] .fold-panel[data-open="true"], .phone--folds[data-outro="done"] .fold-panel[data-open="true"]::after { transition-delay: 80ms; }
