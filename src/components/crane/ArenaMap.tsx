@@ -9,23 +9,26 @@ export type ArenaMapProps = {
   sold?: string[];
   /** Small seat dots in a sector (used inside the reveal). */
   seats?: { sector: string; count: number } | null;
+  /** Sectors that are not an option for this user (filtered out): dimmed, not tappable. */
+  off?: string[];
   /** Makes sectors tappable: called with the sector id. */
   onPick?: (sector: string) => void;
 };
 
 /** The flat arena: 5 lower stands (A–E), 5 upper (F–J), 2 floor blocks (P1 front, P2 behind the mixer). */
-export function ArenaMap({ on = [], sold = [], seats, onPick }: ArenaMapProps) {
+export function ArenaMap({ on = [], sold = [], seats, onPick, off = [] }: ArenaMapProps) {
   // Pattern ids are per map: several maps are mounted at once, and a pattern inside a folded (hidden) facet paints nothing.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const isOn = (id: string) => on.includes(id);
   const isSold = (id: string) => sold.includes(id) && !isOn(id);
+  const isOff = (id: string) => off.includes(id) && !isOn(id) && !isSold(id);
   const cls = (id: string, extra = "") =>
-    ["seatmap__sector", extra, isOn(id) ? "is-on" : "", isSold(id) ? "is-sold" : ""].filter(Boolean).join(" ");
+    ["seatmap__sector", extra, isOn(id) ? "is-on" : "", isSold(id) ? "is-sold" : "", isOff(id) ? "is-off" : ""].filter(Boolean).join(" ");
   const label = (id: string) =>
     ["seatmap__label", isOn(id) ? "seatmap__label--on" : "", isSold(id) ? "seatmap__label--sold" : ""].filter(Boolean).join(" ");
   const lit = on.filter(Boolean);
   const pick = (id: string) =>
-    onPick
+    onPick && !isOff(id)
       ? {
           role: "button" as const,
           tabIndex: 0,

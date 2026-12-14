@@ -43,7 +43,7 @@
    .party             folded paper people. <div.party><div.party__row(--base)><button.person(--group) aria-pressed>
                         <span.person__figs><svg.fig data-kind data-on data-tone/>…<i.person__plus/></span>
                         <span.person__name/></button>…</div><p.party__sum><small/><strong/><span/></p></div>
-   .seatmap           the arena (ArenaMap.tsx): path/rect.seatmap__sector(--low|--high|--floor)(.is-on|.is-sold),
+   .seatmap           the arena (ArenaMap.tsx): path/rect.seatmap__sector(--low|--high|--floor)(.is-on|.is-sold|.is-off: not an option for you),
                       rect.seatmap__stage, text.seatmap__label(--on|--sold|--stage), circle.seatmap__seat
    .pick              the sector you chose: <div.pick><small.pick__label/><div.pick__name><button.pick__step/>
                         <strong/><button.pick__step/></div><span.pick__where/><span.pick__facts/></div>
@@ -376,6 +376,7 @@ span.chip .rank__badge { width: 17px; height: 17px; font-size: 11px; }
 .seatmap__sector:focus-visible { outline: 0; stroke: var(--ink); }
 .seatmap__sector.is-on { fill: var(--accent); filter: drop-shadow(0 4px 0 rgba(21, 34, 56, 0.34)); transform: scale(1.05) translateY(-1px); }
 .seatmap__sector.is-sold { fill: var(--reverse-shade); }
+.seatmap__sector.is-off { opacity: 0.35; }
 .seatmap__hatch-ground { fill: var(--reverse-shade); }
 .seatmap__hatch { stroke: var(--soft); stroke-width: 1; opacity: 0.55; }
 .seatmap__stage { fill: var(--map-stage); }

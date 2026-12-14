@@ -190,6 +190,8 @@ export function TicketDecoderView({ types, value }: { types?: unknown; value?: u
   const at = Math.max(0, rows.findIndex((r) => r.id === field.value));
   const selected = rows[at];
   const soldSectors = rows.filter((r) => r.status === "sold").flatMap((r) => r.sectors ?? []);
+  const offered = new Set(rows.flatMap((r) => r.sectors ?? []));
+  const offSectors = rows.length ? TICKET_TYPES.flatMap((t) => t.sectors).filter((s) => !offered.has(s)) : [];
   const step = (d: number) => {
     if (rows.length) field.setValue(rows[(at + d + rows.length) % rows.length].id);
   };
@@ -199,6 +201,7 @@ export function TicketDecoderView({ types, value }: { types?: unknown; value?: u
       <ArenaMap
         on={selected?.sectors ?? []}
         sold={soldSectors}
+        off={offSectors}
         onPick={(sector) => {
           const hit = rows.find((r) => (r.sectors ?? []).includes(sector) && r.status !== "sold");
           if (hit) field.setValue(hit.id);
